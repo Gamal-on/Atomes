@@ -18,3 +18,10 @@ def test_hirshfeld_weights_sum_to_one(atom_dict):
     assert np.allclose(weights_sum[mask], 1.0), (
         f"Écart max à 1 (points significatifs) : {ecart:.2e}"
     )
+
+
+
+
+
+
+    

@@ -92,6 +92,7 @@ U = {
 #B=8pi^2*(valeur moyenne de U^2) pour chaque atome à T=123K fixée ici
 
 B_database = {k: 8*(math.pi)**2*3.57106*v for k,v in U.items()}
+#le 3.57106 est le facteur de conversion de A^2 en Bohr^2 (1 Bohr = 0.529177 A)
 
 
 def Bj(j):
