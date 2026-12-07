@@ -25,15 +25,13 @@ print(rm[6])
     
 def generate_grid(radial_lenght, centers_coordinates, ordre_choisi, units='bohr'):
     """
-    Returns a multicenters 3D grid, in Angstrom, of shape (N_atoms, N_points, 3).
+    Returns a multicenters 3 axes dictionary (axe 0 : nb atoms, axe 1 : point index, axe 3 : coordinates of the point)
     Arguments : 
     - number_radial_points : number of radial points
     - centers_coordinates : dictionnary of coordinates of the centers (N x 3) with the nature of the atom ex : {'O' : (0,0,0); ...}
     - ordre_choisi : order of the Lebedev grid
     - charge_atom : list that contains the charge of each atom so they can be differanciated
     """
-
-
     
     # Loading lebedev data
     directory_script = Path(__file__).parent
@@ -85,7 +83,7 @@ def generate_grid(radial_lenght, centers_coordinates, ordre_choisi, units='bohr'
         # forme : {'element' : (N_el, N_points, 3)}
 
     return cart_array
-#cart_array est un dictionnaire qui a 3 axes : axe 0 : nombre d'atomes par élément, axe 1 : indice du point considéré : axe 3 : coordonnées de ce point
+
 
 ### TEST 1 - OXYGENE ###
 #test avec l'oxygène
@@ -121,7 +119,7 @@ for el, arr in cart_array.items():
         shells = atom.reshape(n_rad, n_ang, 3)
         centre = shells[0].mean(axis=0)
         r = np.linalg.norm(shells[:, 0, :] - centre, axis=1)    # rayon de chaque sphère
-        garde = np.where((r > rayon_min) & (r < rayon_max))[0][::pas]
+        garde = np.where((r > rayon_min) & (r < rayon_max))[0][::pas]in Angstrom, of shape (N_atoms, N_points, 3)
         p = shells[garde].reshape(-1, 3)
         ax.scatter(p[:, 0], p[:, 1], p[:, 2], s=2, c=couleurs[el])
 
