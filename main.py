@@ -1,9 +1,9 @@
 from pathlib import Path
 
 from Extract_Parameters.extract_promolecule_density import load_density_promolecule
-from state import ProjectState
+from state import ProjectState, Grid
 from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
-from Grid.becke_grid import generate_grid, plot_multicenter_grid
+from Grid.becke_grid import generate_grid
 from Extract_Parameters.extract_eletronic_densities import load_electronic_density
 from Partitioning.calcul_weights import hirshfeld_weight
 from Partitioning.plot_weights import plot_weight
@@ -30,13 +30,17 @@ state.promolecule_density = load_density_promolecule("Multiwfn_Data/urea_promole
 
 ## --- 2. Generating the grid ---
 
-# Do not change the parameters, unless you are willing to generate new density files with Multiwfn
+# Do not change the parameters, unless you are willing to generate new density files with Multiwfn:
+# the densities read above must have been computed by Multiwfn on this exact grid
+# (exported with Grid.becke_grid.export_grid_for_multiwfn(state.grid.points, ...)).
 
-state.grid = generate_grid(19, state.centers, 53)
+N_RADIAL = 19
+LEBEDEV_ORDER = 53
 
-# Plotting the grid : to visualize the grid, enter the following line of code : 
+cart_array, grid = generate_grid(state.atom_dict, N_RADIAL, LEBEDEV_ORDER)
+state.grid = Grid(points=grid, cart_array=cart_array, n_radial=N_RADIAL, lebedev_order=LEBEDEV_ORDER)
 
-# plot_multicenter_grid(state.grid, state.centers)
+# Plotting the grid : run `python Grid/becke_grid.py` (test on H2O)
 
 
 
@@ -49,5 +53,4 @@ state.atom_dict = hirshfeld_weight(state.atom_dict, state.promolecule_density)
 
 # Plotting Hirshfeld weights : for the  atom number x, enter 
 
-#grid_flat = state.grid.reshape(-1, 3)
-#plot_weight(grid_flat,state.atom_dict)
+#plot_weight(state.grid.points, state.atom_dict)

@@ -15,18 +15,21 @@ import numpy as np
 class Grid:
     """Multicenter grid on which every density of the project is evaluated.
 
-    points        : (N_points, 3) cartesian coordinates, in bohr.
+    points        : (N_points, 3) cartesian coordinates, in bohr: the atomic grids
+                    stacked in the order of atom_dict. The k-th density value
+                    computed by Multiwfn corresponds to points[k].
+    cart_array    : {atom_num: (n_radial * n_ang, 3)} the points of each atomic grid, in bohr.
+                    np.concatenate(list(cart_array.values())) gives points.
     n_radial      : number of radial shells per atom (Gauss-Chebyshev).
     lebedev_order : order of the Lebedev angular grid.
-    r_m           : radial mapping parameter.
     weights       : (N_points,) integration weights (radial x angular x Becke),
                     needed to integrate quantities over the grid.
     """
 
     points: np.ndarray
+    cart_array: dict[int, np.ndarray] = field(default_factory=dict)
     n_radial: int | None = None
     lebedev_order: int | None = None
-    r_m: float | None = None
     weights: np.ndarray | None = None
 
     @property
