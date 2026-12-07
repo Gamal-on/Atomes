@@ -1,7 +1,7 @@
 # Choses à faire — Projet Atome
 
 > Retranscription du tableau d'avancement et répartition des tâches de l'équipe.
-> Sur la branche **`damien-IA`**, les tâches ci-dessous ont été avancées/complétées et validées par la suite de tests `tests/` (`18/18 OK`).
+> Sur la branche **`damien-IA`**, les tâches ci-dessous ont été avancées/complétées et validées par la suite de tests `tests/` (`21/21 OK`), incluant le pipeline complet dans `main.py` et le benchmark ORCA+NoSpherA2 en géométrie gaz et cristal.
 
 ---
 
@@ -64,4 +64,5 @@ Extra ──▶ ① Grille ──▶ ② HAR ──▶ ③ Diffusion ──▶ �
 ### Non assigné (à répartir)
 - [x] **⑤ Structure (tests)** : Tests écrits et validés dans `tests/test_structure_factors.py`.
 - [x] **⑥ Carte (tests)** : Tests écrits et validés dans `tests/test_residual_densities.py`.
-- [ ] **Intégration `main.py`** : Brancher le pipeline complet ① → ⑥ dans `main.py` une fois les branches de l'équipe fusionnées.
+- [x] **Intégration `main.py`** : Pipeline complet ① → ⑥ branché dans `main.py` (génère `Residual_Densities/delta_rho_pipeline.npz` compatible `Plot 3D.py`, validé par `tests/test_pipeline_e2e.py`).
+- [ ] **Revue & fusion d'équipe** : Aligner `damien-IA` avec les branches des coéquipiers (`Mathilde`, `modif_grille`, `integration`) et décider de la stratégie finale pour **④ DW** (ADP Birkedal 123 K vs CRYSTAL14 148 K vs anharmonicité Gram-Charlier).

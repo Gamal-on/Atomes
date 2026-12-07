@@ -377,6 +377,7 @@ def load_radial_promolecule_densities(
     wfn: WavefunctionData,
     points_bohr: np.ndarray,
     element_files: Mapping[str, tuple[str, int]] | None = None,
+    isolated_centers_bohr: np.ndarray | None = None,
 ) -> tuple[dict[int, dict[str, object]], np.ndarray]:
     """Interpolate spherical atomic densities from ``Multiwfn_Data/Isolated_Densities/``.
 
@@ -384,6 +385,13 @@ def load_radial_promolecule_densities(
     :math:`\\rho_Z^{\\text{pro}}(r)`, this builds 1D log-density radial profiles
     from the Multiwfn files and evaluates them accurately on **any** quadrature
     grid ``points_bohr``.
+
+    Parameters
+    ----------
+    isolated_centers_bohr : (N_atoms, 3) ndarray, optional
+        Nuclear centers used when generating ``isolated_dir/*.txt`` (i.e. from
+        ``Multiwfn_Data/urea.txt``). Defaults to ``wfn.centers_bohr``; supply
+        explicitly when ``wfn`` uses a different molecular geometry or frame.
 
     Returns ``(atom_dict, rho_promolecule)`` ready to pass directly to
     ``Partitioning.calcul_weights.hirshfeld_weight``.
@@ -396,11 +404,16 @@ def load_radial_promolecule_densities(
             "N": ("azote_3.txt", 2),
             "H": ("hydrogen_4.txt", 3),
         }
+    ref_centers = (
+        wfn.centers_bohr
+        if isolated_centers_bohr is None
+        else np.asarray(isolated_centers_bohr, dtype=float)
+    )
 
     radial_tables: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for elem, (fname, center_idx) in element_files.items():
         data = np.loadtxt(base / fname, skiprows=1)
-        r = np.linalg.norm(data[:, :3] - wfn.centers_bohr[center_idx], axis=1)
+        r = np.linalg.norm(data[:, :3] - ref_centers[center_idx], axis=1)
         rho = data[:, 3]
         mask = rho > 1e-30
         order = np.argsort(r[mask])

@@ -165,6 +165,38 @@ def compute_residual_density_3d(
     return x_grid, y_grid, z_grid, values
 
 
+def expand_reflections_by_symmetry(
+    f_dict: Mapping[tuple[int, int, int], complex],
+    symops: Sequence[tuple[np.ndarray, np.ndarray]],
+    phase_sign: int = -1,
+    include_friedel: bool = True,
+) -> dict[tuple[int, int, int], complex]:
+    """Expand a unique-octant reflection dictionary to the full 3D reciprocal sphere.
+
+    For space-group operation :math:`(R_g, \\mathbf{t}_g)`:
+    - In CRYSTAL14 convention (``phase_sign=-1``, :math:`e^{-2\\pi i\\mathbf{h}\\cdot\\mathbf{r}}`):
+      :math:`F(R_g^T \\mathbf{h}) = F(\\mathbf{h})\\,e^{+2\\pi i\\,\\mathbf{h}\\cdot\\mathbf{t}_g}`.
+    - In IUCr / NoSpherA2 convention (``phase_sign=+1``, :math:`e^{+2\\pi i\\mathbf{h}\\cdot\\mathbf{r}}`):
+      :math:`F(R_g^T \\mathbf{h}) = F(\\mathbf{h})\\,e^{-2\\pi i\\,\\mathbf{h}\\cdot\\mathbf{t}_g}`.
+
+    If multiple input reflections map onto the same ``(h', k', l')``, their
+    complex values are averaged.
+    """
+    accum: dict[tuple[int, int, int], list[complex]] = {}
+    for hkl, val in f_dict.items():
+        h_vec = np.asarray(hkl, dtype=float)
+        f_val = complex(val)
+        for rot, trans in symops:
+            h_rot = tuple(int(round(x)) for x in (rot.T @ h_vec))
+            shift = np.exp((-phase_sign * 2j * math.pi) * float(np.dot(h_vec, trans)))
+            f_rot = f_val * shift
+            accum.setdefault(h_rot, []).append(f_rot)
+            if include_friedel:
+                h_neg = (-h_rot[0], -h_rot[1], -h_rot[2])
+                accum.setdefault(h_neg, []).append(f_rot.conjugate())
+    return {hkl: complex(np.mean(vals)) for hkl, vals in accum.items()}
+
+
 def build_delta_f_from_crystal_dicts(
     fs_stat: Mapping[tuple[int, int, int], Sequence[float]],
     fs_dyn: Mapping[tuple[int, int, int], Sequence[float]],

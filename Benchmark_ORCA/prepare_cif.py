@@ -229,6 +229,52 @@ def write_shelx_hkl(
     return len(reflections)
 
 
+# Exact Molecule A Cartesian coordinates (in Angstrom) extracted from
+# Data_FS/FS Théorique + Phase.out (CRYSTAL14, 148 K, a=b=5.578 Å, c=4.686 Å).
+# Bond lengths: C=O = 1.256 Å, C-N = 1.340 Å, N-H1 = 1.006 Å, N-H2 = 0.999 Å.
+CRYSTAL14_MOL_A_ANG: tuple[tuple[str, str, tuple[float, float, float]], ...] = (
+    ("C1", "C", (0.000, 2.789, 1.538)),
+    ("O1", "O", (0.000, 2.789, 2.794)),
+    ("N1", "N", (0.807, 3.596, 0.836)),
+    ("H1", "H", (1.426, 4.215, 1.331)),
+    ("H2", "H", (0.798, 3.587, -0.163)),
+    ("N2", "N", (-0.807, 1.982, 0.836)),
+    ("H3", "H", (-1.426, 1.363, 1.331)),
+    ("H4", "H", (-0.798, 1.991, -0.163)),
+)
+
+
+def prepare_crystal_geometry_files(
+    out_dir: Path,
+    hkl_src: Path,
+    cell_a: float = DEFAULT_CELL_A,
+    cell_b: float = DEFAULT_CELL_B,
+    cell_c: float = DEFAULT_CELL_C,
+) -> tuple[Path, Path, Path]:
+    """Generate CIF, ORCA input, and HKL for exact CRYSTAL14 nuclear geometry."""
+    coords_ang = np.array([xyz for _, _, xyz in CRYSTAL14_MOL_A_ANG], dtype=float)
+    coords_fract = coords_ang / np.array([cell_a, cell_b, cell_c], dtype=float)
+    atoms_list = [
+        {"element": elem, "index": idx + 1}
+        for idx, (_, elem, _) in enumerate(CRYSTAL14_MOL_A_ANG)
+    ]
+
+    cif_path = out_dir / "nosphera2" / "urea_crystal_geom.cif"
+    orca_inp_path = out_dir / "orca" / "urea_crystal_geom.inp"
+    hkl_path = out_dir / "nosphera2" / "urea_ref.hkl"
+
+    write_cif(cif_path, coords_fract, cell_a=cell_a, cell_b=cell_b, cell_c=cell_c)
+    write_orca_aligned_input(
+        orca_inp_path,
+        atoms_list,
+        coords_ang,
+        method_line="! B3LYP/G 6-311G(d,p) TightSCF Aim",
+    )
+    if not hkl_path.exists():
+        write_shelx_hkl(hkl_src, hkl_path, include_origin=True)
+    return cif_path, orca_inp_path, hkl_path
+
+
 def main() -> None:
     repo_root = Path(__file__).resolve().parent.parent
     wfn_path = repo_root / "Multiwfn_Data" / "urea.txt"
@@ -248,6 +294,7 @@ def main() -> None:
     write_cif(cif_path, coords_fract)
     n_refl = write_shelx_hkl(hkl_src, hkl_path, include_origin=True)
     write_orca_aligned_input(orca_inp_path, atoms, coords_cryst_ang)
+    cryst_cif, cryst_inp, _ = prepare_crystal_geometry_files(out_dir, hkl_src)
 
     meta = {
         "cell_angstrom": [DEFAULT_CELL_A, DEFAULT_CELL_B, DEFAULT_CELL_C],
@@ -267,7 +314,10 @@ def main() -> None:
         "n_reflections_hkl": n_refl,
     }
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-    print(f"Wrote {cif_path}, {hkl_path} ({n_refl} reflections), {orca_inp_path}")
+    print(
+        f"Wrote {cif_path}, {cryst_cif}, {hkl_path} ({n_refl} reflections), "
+        f"{orca_inp_path}, {cryst_inp}"
+    )
 
 
 if __name__ == "__main__":

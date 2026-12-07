@@ -93,3 +93,17 @@ Après correction du passage degrés $\to$ radians des grilles de Lebedev dans `
   - `N1` : $R = 0{,}25\ \%$ ($\text{RMS} = 0{,}0069\ e^-$)
   - `H1` / `H2` : $\text{RMS} = 0{,}0050\ e^-$ (léger écart dû aux densités promoléculaires Multiwfn DFT vs Thakkar RHF).
 
+---
+
+## 6. Benchmark à la géométrie cristalline exacte de CRYSTAL14 (`urea_crystal_geom`)
+
+Pour séparer l'effet de la déformation géométrique ($\text{C=O} = 1{,}256\text{ \AA}$, $\text{C–N} = 1{,}340\text{ \AA}$ dans le cristal vs $1{,}217\text{ \AA}$ / $1{,}376\text{ \AA}$ en phase gaz) de la polarisation cristalline pure, une seconde référence a été générée aux coordonnées exactes de CRYSTAL14 (148 K) :
+
+- **ORCA 6.1.1** (`B3LYP/G / 6-311G(d,p)`) : [`orca/urea_crystal_geom.inp`](orca/urea_crystal_geom.inp) $\to$ [`orca/urea_crystal_geom.wfx`](orca/urea_crystal_geom.wfx), $E = -225{,}332432\text{ Ha}$ (+4,3 mHa d'énergie de déformation cristalline).
+- **NoSpherA2** (`-acc 4`, molécule isolée) : [`nosphera2/urea_crystal_geom.cif`](nosphera2/urea_crystal_geom.cif) $\to$ [`nosphera2/urea_crystal_geom_ref.tsc`](nosphera2/urea_crystal_geom_ref.tsc) (1 045 réflexions, charges Hirshfeld : `C1 = +0.134`, `O1 = -0.382`, `N1 = -0.156`, `H1 = +0.150`, `H2 = +0.130`).
+- **Validation du pipeline complet (`python main.py`)** sur les **1 044 réflexions** :
+  - `Diffusion` Python vs NoSpherA2 : **$R(f_j) = 0{,}31\,\%$** ($\text{RMS} = 0{,}0049\ e^-$).
+  - `Structure` statique ($T = 0\text{ K}$) vs **CRYSTAL14 statique** : **$R_1 = 0{,}54\,\%$**, **$R_{\text{complexe}} = 0{,}69\,\%$** (écart purement dû à la polarisation des liaisons hydrogène dans le cristal périodique).
+  - `Structure` dynamique (ADP 148 K symétrisés $P\bar{4}2_1m$) vs **synchrotron Birkedal *et al.* (`.hkl`)** : **$R_1 = 2{,}55\,\%$** sur 988 réflexions.
+
+
