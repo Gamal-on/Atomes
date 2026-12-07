@@ -7,8 +7,9 @@ Connects every stage of the crystallographic electron-density reconstruction:
 - **Step 3 (Diffusion)**: Aspherical atomic scattering factors (``atom_dict[k]["f_j"]``)
   and optional benchmark against ORCA + NoSpherA2 ``.tsc``.
 - **Step 4 (DW) & Step 5 (Structure)**: Static (:math:`T = 0\\text{ K}`) and dynamic
-  (:math:`T = 148\\text{ K}`) unit-cell structure factors in :math:`P\\bar{4}2_1m`,
-  benchmarked against CRYSTAL14 and experimental synchrotron ``.hkl`` data.
+  (:math:`T = 123\\text{ K}`, Birkedal *et al.* 2004 ADPs) unit-cell structure factors
+  in :math:`P\\bar{4}2_1m`, benchmarked against CRYSTAL14 (0 K) and experimental
+  synchrotron ``.hkl`` data (123 K).
 - **Step 6 (Map)**: 3D periodic residual electron-density synthesis :math:`\\Delta\\rho(x, y, z)`
   saved to ``.npz`` (directly compatible with ``Residual_Densities/Plot 3D.py``).
 
@@ -56,10 +57,10 @@ from Residual_Densities.fourier_map import (
 )
 from state import ProjectState
 from Structure_Factors.structure_factors import (
+    BIRKEDAL_123K_U_ANG2,
     P421M_SYMOPS,
     compare_structure_factors,
     compute_structure_factors_from_atom_dict,
-    parse_crystal14_adps,
 )
 
 REPO_ROOT = Path(__file__).resolve().parent
@@ -247,18 +248,17 @@ def run_pipeline(
         )["global"]
 
     # ------------------------------------------------------------------
-    # STEPS 4 & 5 (DW + STRUCTURE) : Static (0 K) & Dynamic (148 K) F(h,k,l)
+    # STEPS 4 & 5 (DW + STRUCTURE) : Static (0 K) & Dynamic (123 K) F(h,k,l)
     # ------------------------------------------------------------------
-    # Symmetrically propagate the 5 asymmetric-unit ADPs (C1, O1, N1, H1, H2)
-    # onto the remaining 3 atoms of Molecule A via op 8: (1/2-y, 1/2-x, z).
-    adps_all = parse_crystal14_adps(crystal_out)
-    u_c1, u_o1, u_n1, u_h1, u_h2 = (
-        adps_all[0],
-        adps_all[2],
-        adps_all[4],
-        adps_all[8],
-        adps_all[12],
-    )
+    # Use Birkedal et al. (2004) 123 K ADPs — the only dataset where both
+    # experimental synchrotron intensities (FS expérimentaux.hkl) and full
+    # anisotropic ADPs (C, O, N, H1, H2) are at the exact same temperature (123 K).
+    # Symmetrically propagate onto the 3 remaining atoms of Molecule A via op 8: (1/2-y, 1/2-x, z).
+    u_c1 = BIRKEDAL_123K_U_ANG2["C1"]
+    u_o1 = BIRKEDAL_123K_U_ANG2["O1"]
+    u_n1 = BIRKEDAL_123K_U_ANG2["N1"]
+    u_h1 = BIRKEDAL_123K_U_ANG2["H1"]
+    u_h2 = BIRKEDAL_123K_U_ANG2["H2"]
     r8 = P421M_SYMOPS[7][0]
     if geometry == "crystal":
         # Order in CRYSTAL14_MOL_A_ANG: C1, O1, N1, H1, H2, N2, H3(=sym H1), H4(=sym H2)
@@ -452,13 +452,13 @@ def _print_summary(metrics: dict[str, object]) -> None:
         f"R_complex = {st['r_complex'] * 100:.2f} % ({st['n_reflections']} refl.)"
     )
     print(
-        f"[4-5] Structure 148K : "
-        f"vs CRYSTAL14 dynamic R1 = {dy['r1_amplitude'] * 100:.2f} %, "
-        f"R_complex = {dy['r_complex'] * 100:.2f} %"
+        f"[4-5] Structure 123K : "
+        f"vs Exp (.hkl, 123K) R1 = {ex['r1_amplitude'] * 100:.2f} % "
+        f"(k = {ex['scale_k']:.4f}, {ex['n_reflections']} refl.)"
     )
     print(
-        f"[4-5] vs Exp (.hkl)  : R1 = {ex['r1_amplitude'] * 100:.2f} % "
-        f"(k = {ex['scale_k']:.4f}, {ex['n_reflections']} refl.)"
+        f"[4-5] Info CRYSTAL14 : "
+        f"vs CRYSTAL14 dyn (148K, ADP mol B non tournes) R1 = {dy['r1_amplitude'] * 100:.2f} %"
     )
     rm = metrics["residual_map"]
     print(

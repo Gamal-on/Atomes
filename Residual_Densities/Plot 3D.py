@@ -18,16 +18,20 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != 'utf-8':
     except Exception:
         pass
 
-npz_path = 'delta_rho_flat.npz'
-if not os.path.exists(npz_path) and '__file__' in globals():
-    local_path = os.path.join(os.path.dirname(__file__), 'delta_rho_flat.npz')
-    if os.path.exists(local_path):
-        npz_path = local_path
+# Chemin du fichier .npz : argument CLI optionnel, sinon delta_rho_flat.npz par défaut
+if len(sys.argv) > 1:
+    npz_path = sys.argv[1]
+else:
+    npz_path = 'delta_rho_flat.npz'
+    if not os.path.exists(npz_path) and '__file__' in globals():
+        local_path = os.path.join(os.path.dirname(__file__), 'delta_rho_flat.npz')
+        if os.path.exists(local_path):
+            npz_path = local_path
 
 if not os.path.exists(npz_path):
     raise FileNotFoundError(
         f"Le fichier '{npz_path}' est introuvable. "
-        "Veuillez d'abord exécuter 'Calcul 3D Grid.py' pour générer les données."
+        "Veuillez d'abord exécuter 'Calcul 3D Grid.py' ou 'main.py' pour générer les données."
     )
 
 data   = np.load(npz_path)
