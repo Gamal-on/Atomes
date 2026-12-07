@@ -89,7 +89,7 @@ def export_grid_for_multiwfn(grid, output_path):
 
 
 
-### TEST - H2O : run this file directly (python Grid/becke_grid.py) ###
+### TEST - H2O : run this file directly (python becke_grid/becke_grid.py) ###
 if __name__ == "__main__":
     atom_dict_h2o = {
         1: {'element': 'O', 'Z': 8.0, 'center': np.array([0.0,  0.000, 0.000]) * ANGSTROM_TO_BOHR},

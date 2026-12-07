@@ -1,5 +1,5 @@
 import numpy as np
-from Grid.becke_grid import BRAGG_RADII
+from becke_grid.becke_grid import BRAGG_RADII
 
 
 def p(nu):

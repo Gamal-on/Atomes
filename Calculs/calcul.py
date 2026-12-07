@@ -6,13 +6,13 @@ atomes_dir = Path(__file__).resolve().parent.parent
 if str(atomes_dir) not in sys.path:
     sys.path.append(str(atomes_dir))
 
-from Grid.becke_grid import generate_grid, rm
+from becke_grid.becke_grid import generate_grid, rm
 from Calculs.poids import becke_weights
 
 # Mêmes paramètres que main.py : les densités Multiwfn ont été calculées sur cette grille
 n_rad = 19
 lebedev_order = 53
-lebedev_file = atomes_dir / "Grid" / f"lebedev_{lebedev_order}.txt"   # même fichier que generate_grid
+lebedev_file = atomes_dir / "becke_grid" / f"lebedev_{lebedev_order}.txt"   # même fichier que generate_grid
 
 def lebedev_weights(lebedev_file):
     """Poids angulaires de Lebedev, multipliés par 4π : leur somme vaut 4π (aire de la sphère unité)."""
@@ -84,10 +84,10 @@ def form_factor_spherical(rho_j, center_j, grid, w_tot, q_norms, dirs, w_dirs):
     return out
 
 if __name__ == "__main__":
-    from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
-    from Extract_Parameters.extract_eletronic_densities import load_electronic_density
+    from extract_parameters.extract_centers_atoms import extract_centers_atoms
+    from extract_parameters.extract_eletronic_densities import load_electronic_density
 
-    data_dir = atomes_dir / "Multiwfn_Data"
+    data_dir = atomes_dir / "multiwfn_data"
     centers, atom_dict = extract_centers_atoms(data_dir / "urea.txt")
     for density_file in sorted((data_dir / "Isolated_Densities").glob("*.txt")):
         atom_dict = load_electronic_density(density_file, atom_dict)
