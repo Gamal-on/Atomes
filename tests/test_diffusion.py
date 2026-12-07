@@ -10,6 +10,7 @@ from pathlib import Path
 import numpy as np
 
 from Benchmark_ORCA.tsc_tools import compare_with_tsc, load_tsc
+from Calculs.poids import compute_grid_weights
 from Diffusion.scattering_factors import (
     compute_scattering_factors,
     compute_total_electrons,
@@ -18,7 +19,8 @@ from Diffusion.scattering_factors import (
     load_radial_promolecule_densities,
     parse_wfn,
 )
-from Grid.calcul import preparer_grille_et_poids
+from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
+from Grid.becke_grid import generate_grid
 from Partitioning.calcul_weights import hirshfeld_weight
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -30,12 +32,14 @@ class TestDiffusionScatteringFactors(unittest.TestCase):
         # integral rho(r) exp(i Q.(r - r0)) d^3r = exp(-|Q|^2 / (4 alpha))
         alpha = 1.5
         r0 = np.array([0.3, -0.5, 0.8])
-        x, y, z, w = preparer_grille_et_poids([r0], P=40, ordre_choisi=29, r_m=1.0)
-        pts = np.column_stack([x, y, z])
+        grid_atoms = {1: {"element": "C", "Z": 6.0, "center": r0}}
+        _, pts = generate_grid(grid_atoms, n_radial=40, lebedev_order=29)
+        w = compute_grid_weights(grid_atoms, pts, n_radial=40, lebedev_order=29)
+
         r2 = np.sum((pts - r0) ** 2, axis=1)
         rho = ((alpha / math.pi) ** 1.5) * np.exp(-alpha * r2)
 
-        atom_dict = {1: {"element": "X", "hirshfeld_weight": np.ones(len(pts))}}
+        atom_dict = {1: {"element": "C", "hirshfeld_weight": np.ones(len(pts))}}
         hkls = [(0, 0, 0), (1, 0, 0), (0, 2, -1), (2, -1, 3)]
         q_vecs = np.array(
             [
@@ -63,8 +67,9 @@ class TestDiffusionScatteringFactors(unittest.TestCase):
         self.assertEqual(len(wfn.elements), 8)
         self.assertEqual(len(wfn.mo_occupations), 16)
 
-        x, y, z, w = preparer_grille_et_poids(wfn.centers_bohr, P=35, ordre_choisi=29, r_m=1.0)
-        pts = np.column_stack([x, y, z])
+        _, base_atoms = extract_centers_atoms(wfn_path)
+        _, pts = generate_grid(base_atoms, n_radial=35, lebedev_order=29)
+        w = compute_grid_weights(base_atoms, pts, n_radial=35, lebedev_order=29)
         rho_mol = evaluate_wfn_density(wfn, pts)
 
         atom_dict, rho_promol = load_radial_promolecule_densities(iso_dir, wfn, pts)

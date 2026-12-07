@@ -1,17 +1,15 @@
 """End-to-end pipeline for the ``Atome`` project (Steps Extra -> 1 -> 2 -> 3 -> 4 -> 5 -> 6).
 
-Connects every stage of the crystallographic electron-density reconstruction:
-- **Extra**: Load molecular wavefunction (``.wfn``) and target reflections.
-- **Step 1 (Grid)**: Multicentre Becke / Lebedev / Gauss–Chebyshev grid & weights.
-- **Step 2 (HAR)**: Molecular density evaluation + Hirshfeld weights (``atom_dict[k]["hirshfeld_weight"]``).
-- **Step 3 (Diffusion)**: Aspherical atomic scattering factors (``atom_dict[k]["f_j"]``)
-  and optional benchmark against ORCA + NoSpherA2 ``.tsc``.
-- **Step 4 (DW) & Step 5 (Structure)**: Static (:math:`T = 0\\text{ K}`) and dynamic
-  (:math:`T = 123\\text{ K}`, Birkedal *et al.* 2004 ADPs) unit-cell structure factors
-  in :math:`P\\bar{4}2_1m`, benchmarked against CRYSTAL14 (0 K) and experimental
-  synchrotron ``.hkl`` data (123 K).
-- **Step 6 (Map)**: 3D periodic residual electron-density synthesis :math:`\\Delta\\rho(x, y, z)`
-  saved to ``.npz`` (directly compatible with ``Residual_Densities/Plot 3D.py``).
+Adapted to the ``dev1`` architecture:
+- Uses ``state.Grid`` and ``state.ProjectState`` (atomic units in Bohr).
+- Uses ``Extract_Parameters.extract_centers_atoms`` for nuclear centers/charges.
+- Uses ``Grid.becke_grid.generate_grid`` (element-dependent Bragg–Slater radii ``rm[Z]``)
+  and ``Calculs.poids.compute_grid_weights`` (Gauss–Chebyshev × Lebedev × Becke).
+- Uses ``Partitioning.calcul_weights.hirshfeld_weight`` and
+  ``Partitioning.calcul_densities.calcul_final_densities``.
+- Connects seamlessly to ``Diffusion/scattering_factors.py`` (``dict_atom["f_j"]``),
+  ``Structure_Factors/structure_factors.py`` (coherent 123 K Birkedal ADPs in :math:`P\\bar{4}2_1m`),
+  and ``Residual_Densities/fourier_map.py`` (3D periodic :math:`\\Delta\\rho` map).
 
 Usage examples::
 
@@ -41,6 +39,7 @@ from Benchmark_ORCA.prepare_cif import (
     rigid_transform_mol_to_crystal,
 )
 from Benchmark_ORCA.tsc_tools import compare_with_tsc, load_tsc
+from Calculs.poids import compute_grid_weights
 from Diffusion.scattering_factors import (
     compute_scattering_factors,
     compute_total_electrons,
@@ -49,13 +48,17 @@ from Diffusion.scattering_factors import (
     load_radial_promolecule_densities,
     parse_wfn,
 )
-from Grid.calcul import preparer_grille_et_poids
+from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
+from Extract_Parameters.extract_eletronic_densities import load_electronic_density
+from Extract_Parameters.extract_promolecule_density import load_density_promolecule
+from Grid.becke_grid import generate_grid
+from Partitioning.calcul_densities import calcul_final_densities
 from Partitioning.calcul_weights import hirshfeld_weight
 from Residual_Densities.fourier_map import (
     compute_residual_density_3d,
     expand_reflections_by_symmetry,
 )
-from state import ProjectState
+from state import Grid, ProjectState
 from Structure_Factors.structure_factors import (
     BIRKEDAL_123K_U_ANG2,
     P421M_SYMOPS,
@@ -65,6 +68,9 @@ from Structure_Factors.structure_factors import (
 
 REPO_ROOT = Path(__file__).resolve().parent
 CELL_ABC = (DEFAULT_CELL_A, DEFAULT_CELL_B, DEFAULT_CELL_C)
+
+# Exposed at module level for dev1 compatibility (e.g. conftest.py)
+state = ProjectState()
 
 
 def _load_script_module(rel_path: str, module_name: str):
@@ -77,42 +83,55 @@ def _load_script_module(rel_path: str, module_name: str):
     return mod
 
 
+def load_multiwfn_state(
+    n_radial: int = 19,
+    lebedev_order: int = 53,
+) -> ProjectState:
+    """Load the precomputed Multiwfn state (exact ``dev1`` Step 1–3 workflow)."""
+    st = ProjectState()
+    st.centers, st.atom_dict = extract_centers_atoms(
+        REPO_ROOT / "Multiwfn_Data" / "urea.txt"
+    )
+    for density_file in sorted(
+        (REPO_ROOT / "Multiwfn_Data" / "Isolated_Densities").glob("*.txt")
+    ):
+        st.atom_dict = load_electronic_density(str(density_file), st.atom_dict)
+
+    st.promolecule_density = load_density_promolecule(
+        str(REPO_ROOT / "Multiwfn_Data" / "urea_promolecule_density.txt")
+    )
+    cart_array, grid_pts = generate_grid(st.atom_dict, n_radial, lebedev_order)
+    st.grid = Grid(
+        points=grid_pts,
+        cart_array=cart_array,
+        n_radial=n_radial,
+        lebedev_order=lebedev_order,
+    )
+    st.atom_dict = hirshfeld_weight(st.atom_dict, st.promolecule_density)
+    return st
+
+
 def run_pipeline(
     geometry: str = "crystal",
     mode: str = "exp-vs-atome",
     radial_points: int = 40,
     lebedev_order: int = 29,
-    r_m: float = 1.0,
     pas_cible: float = 0.15,
     output_npz: Path | str | None = None,
     verbose: bool = True,
 ) -> tuple[ProjectState, dict[str, object]]:
-    """Run Steps Extra -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 and return ``(state, metrics)``.
-
-    Parameters
-    ----------
-    geometry : {"crystal", "gas"}
-        ``"crystal"`` uses ``Benchmark_ORCA/orca/urea_crystal_geom.wfn`` (exact
-        CRYSTAL14 nuclear geometry); ``"gas"`` uses ``Multiwfn_Data/urea.txt``
-        (ChemCompute gas-phase geometry aligned onto Molecule A).
-    mode : {"exp-vs-atome", "crystal-vs-atome", "static-vs-dyn"}
-        Which residual density map :math:`\\Delta\\rho` to synthesize in Step 6:
-        - ``"exp-vs-atome"``: :math:`(|F_{\\text{exp}}|/k - |F_{\\text{Atome,dyn}}|) e^{i\\phi}`
-        - ``"crystal-vs-atome"``: :math:`F_{\\text{CRYSTAL14,dyn}} - F_{\\text{Atome,dyn}}`
-          (isolates pure crystal H-bond polarization!)
-        - ``"static-vs-dyn"``: :math:`(|F_{\\text{Atome,stat}}| - |F_{\\text{Atome,dyn}}|) e^{i\\phi}`
-    """
+    """Run Steps Extra -> 1 -> 2 -> 3 -> 4 -> 5 -> 6 using the ``dev1`` Grid/State API."""
     if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
         try:
             sys.stdout.reconfigure(encoding="utf-8")
         except Exception:
             pass
 
-    state = ProjectState()
+    st = ProjectState()
     metrics: dict[str, object] = {"geometry": geometry, "mode": mode}
 
     # ------------------------------------------------------------------
-    # EXTRA : Load wavefunction, reference reflections, and geometry
+    # EXTRA : Load wavefunction, centers/charges (dev1), and reflections
     # ------------------------------------------------------------------
     wfn_gas_path = REPO_ROOT / "Multiwfn_Data" / "urea.txt"
     wfn_gas = parse_wfn(wfn_gas_path)
@@ -149,7 +168,7 @@ def run_pipeline(
         msg = f"Unsupported geometry {geometry!r}; expected 'crystal' or 'gas'."
         raise ValueError(msg)
 
-    state.centers = wfn.centers_bohr
+    st.centers, base_atom_dict = extract_centers_atoms(wfn_path)
 
     mod_th = _load_script_module(
         "Residual_Densities/Importation facteur de structure théorique et phases.py",
@@ -169,31 +188,37 @@ def run_pipeline(
 
     # Target reflections = ALL 1045 3D experimental reflections + (0,0,0)
     target_hkls = sorted(set(exp_hkl.keys()) | {(0, 0, 0)})
-    # Include Molecule B symmetry mates (-h, k, -l) so Step 5 has exact f_j^B
     needed_hkls_set = set(target_hkls)
     for h, k, l in target_hkls:
         needed_hkls_set.add((-h, k, -l))
     needed_hkls = sorted(needed_hkls_set)
 
     # ------------------------------------------------------------------
-    # STEP 1 (GRILLE) : Multicentre Becke / Lebedev / Gauss-Chebyshev grid
+    # STEP 1 (GRILLE) : dev1 Grid.becke_grid + Calculs.poids (Bragg-Slater)
     # ------------------------------------------------------------------
-    x, y, z, weights = preparer_grille_et_poids(
-        wfn.centers_bohr,
-        P=radial_points,
-        ordre_choisi=lebedev_order,
-        r_m=r_m,
+    cart_array, pts = generate_grid(base_atom_dict, radial_points, lebedev_order)
+    weights = compute_grid_weights(
+        base_atom_dict,
+        pts,
+        n_radial=radial_points,
+        lebedev_order=lebedev_order,
+        k=3,
+        adjust=True,
     )
-    pts = np.column_stack([x, y, z])
-    state.grid_points = pts
-    state.grid_weights = weights
-    metrics["n_grid_points"] = int(len(pts))
+    st.grid = Grid(
+        points=pts,
+        cart_array=cart_array,
+        n_radial=radial_points,
+        lebedev_order=lebedev_order,
+        weights=weights,
+    )
+    metrics["n_grid_points"] = int(st.grid.n_points)
 
     # ------------------------------------------------------------------
-    # STEP 2 (HAR) : Molecular density & Hirshfeld partitioning
+    # STEP 2 (HAR) : Molecular density, Hirshfeld weights & rho_weighted
     # ------------------------------------------------------------------
     rho_mol = evaluate_wfn_density(wfn, pts)
-    state.rho_mol = rho_mol
+    st.molecular_density = rho_mol
     atom_dict, rho_promol = load_radial_promolecule_densities(
         REPO_ROOT / "Multiwfn_Data" / "Isolated_Densities",
         wfn,
@@ -201,8 +226,9 @@ def run_pipeline(
         isolated_centers_bohr=wfn_gas.centers_bohr,
     )
     hirshfeld_weight(atom_dict, rho_promol)
-    state.atom_dict = atom_dict
-    state.promolecule_density = rho_promol
+    calcul_final_densities(atom_dict, rho_mol)
+    st.atom_dict = atom_dict
+    st.promolecule_density = rho_promol
 
     populations = compute_total_electrons(pts, weights, rho_mol, atom_dict)
     metrics["total_electrons"] = populations["total"]
@@ -250,18 +276,15 @@ def run_pipeline(
     # ------------------------------------------------------------------
     # STEPS 4 & 5 (DW + STRUCTURE) : Static (0 K) & Dynamic (123 K) F(h,k,l)
     # ------------------------------------------------------------------
-    # Use Birkedal et al. (2004) 123 K ADPs — the only dataset where both
-    # experimental synchrotron intensities (FS expérimentaux.hkl) and full
-    # anisotropic ADPs (C, O, N, H1, H2) are at the exact same temperature (123 K).
-    # Symmetrically propagate onto the 3 remaining atoms of Molecule A via op 8: (1/2-y, 1/2-x, z).
+    # Birkedal et al. (2004) 123 K ADPs — coherent temperature with FS expérimentaux.hkl
     u_c1 = BIRKEDAL_123K_U_ANG2["C1"]
     u_o1 = BIRKEDAL_123K_U_ANG2["O1"]
     u_n1 = BIRKEDAL_123K_U_ANG2["N1"]
     u_h1 = BIRKEDAL_123K_U_ANG2["H1"]
     u_h2 = BIRKEDAL_123K_U_ANG2["H2"]
     r8 = P421M_SYMOPS[7][0]
+
     if geometry == "crystal":
-        # Order in CRYSTAL14_MOL_A_ANG: C1, O1, N1, H1, H2, N2, H3(=sym H1), H4(=sym H2)
         u_mol_a = {
             1: u_c1,
             2: u_o1,
@@ -273,7 +296,6 @@ def run_pipeline(
             8: r8 @ u_h2 @ r8.T,
         }
     else:
-        # Order in urea.txt: C1, O2, N3, H4(=H1), H5(=H2), N6, H7(=sym H2), H8(=sym H1)
         u_mol_a = {
             1: u_c1,
             2: u_o1,
@@ -285,7 +307,6 @@ def run_pipeline(
             8: r8 @ u_h1 @ r8.T,
         }
 
-    # phase_sign=-1 aligns directly with CRYSTAL14 convention (e^{-2pi i h.r})
     f_static = compute_structure_factors_from_atom_dict(
         atom_dict,
         coords_fract,
@@ -305,10 +326,9 @@ def run_pipeline(
         include_molecule_b=True,
         phase_sign=-1,
     )
-    state.structure_factors_static = f_static
-    state.structure_factors_dynamic = f_dynamic
+    st.structure_factors_static = f_static
+    st.structure_factors_dynamic = f_dynamic
 
-    # Map CRYSTAL14 (l >= 0 hemisphere) onto target_hkls (l <= 0) via Friedel symmetry
     cryst_static_aligned: dict[tuple[int, int, int], complex] = {}
     cryst_dynamic_aligned: dict[tuple[int, int, int], complex] = {}
     for hkl in target_hkls:
@@ -336,7 +356,6 @@ def run_pipeline(
         f_dynamic, cryst_dynamic_aligned
     )
 
-    # Optimal scale factor k minimizing sum(|F_exp| - k * |F_dyn|)^2
     exp_keys = [h for h in target_hkls if h != (0, 0, 0) and exp_hkl[h][0] > 0.0]
     f_exp_amp = np.array([math.sqrt(exp_hkl[h][0]) for h in exp_keys], dtype=float)
     f_dyn_amp = np.array([abs(f_dynamic[h]) for h in exp_keys], dtype=float)
@@ -376,7 +395,6 @@ def run_pipeline(
         msg = f"Unsupported mode {mode!r}."
         raise ValueError(msg)
 
-    # Expand asymmetric octant (k <= 0, l <= 0) to full 3D reciprocal sphere via P -4 21 m
     delta_f_full = expand_reflections_by_symmetry(
         delta_f, P421M_SYMOPS, phase_sign=-1, include_friedel=True
     )
@@ -384,10 +402,10 @@ def run_pipeline(
         delta_f_full,
         cell_abc=CELL_ABC,
         pas_cible=pas_cible,
-        fourier_sign=+1,  # matches phase_sign=-1 CRYSTAL14 convention
-        apply_friedel_completion=False,  # full 3D sphere already expanded
+        fourier_sign=+1,
+        apply_friedel_completion=False,
     )
-    state.residual_density_grid = values
+    st.residual_density_grid = values
     metrics["n_expanded_reflections"] = len(delta_f_full)
 
     idx_max = np.unravel_index(int(np.argmax(values)), values.shape)
@@ -424,13 +442,13 @@ def run_pipeline(
     if verbose:
         _print_summary(metrics)
 
-    return state, metrics
+    return st, metrics
 
 
 def _print_summary(metrics: dict[str, object]) -> None:
     print("=" * 68)
     print(
-        f"PIPELINE ATOME (1 -> 6) | geometry={metrics['geometry']} | mode={metrics['mode']}"
+        f"PIPELINE ATOME (1 -> 6, dev1 Grid) | geometry={metrics['geometry']} | mode={metrics['mode']}"
     )
     print("=" * 68)
     print(
@@ -473,7 +491,7 @@ def _print_summary(metrics: dict[str, object]) -> None:
 
 def _build_arg_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Execute le pipeline complet Atome (Etapes 1 a 6)."
+        description="Execute le pipeline complet Atome (Etapes 1 a 6, architecture dev1)."
     )
     parser.add_argument(
         "--geometry",
@@ -505,7 +523,7 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     args = _build_arg_parser().parse_args()
-    run_pipeline(
+    state, _ = run_pipeline(
         geometry=args.geometry,
         mode=args.mode,
         radial_points=args.radial,

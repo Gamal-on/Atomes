@@ -46,7 +46,7 @@ class TestEndToEndPipeline(unittest.TestCase):
             state, metrics = run_pipeline(
                 geometry="crystal",
                 mode="exp-vs-atome",
-                radial_points=30,
+                radial_points=40,
                 lebedev_order=29,
                 pas_cible=0.25,
                 output_npz=out_npz,

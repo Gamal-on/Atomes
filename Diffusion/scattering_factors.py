@@ -438,6 +438,8 @@ def load_radial_promolecule_densities(
         )
         atom_dict[atom_num] = {
             "element": elem,
+            "Z": float(wfn.charges[idx]),
+            "center": wfn.centers_bohr[idx].copy(),
             "coords": pts,
             "rho": rho_atom,
         }
