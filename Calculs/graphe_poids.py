@@ -21,18 +21,18 @@ atomes_dir = Path(__file__).resolve().parent.parent
 if str(atomes_dir) not in sys.path:
     sys.path.append(str(atomes_dir))
 
-from Grid.becke_grid import generate_grid, rm
+from becke_grid.becke_grid import generate_grid, rm
 from Calculs.poids import becke_weights
 from Calculs.calcul import (
     chebyshev_weights, radial_weights, lebedev_weights, total_weights,
     n_rad, lebedev_order, lebedev_file,
 )
-from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
+from extract_parameters.extract_centers_atoms import extract_centers_atoms
 
 COULEURS = {'H': 'tab:gray', 'C': 'black', 'N': 'tab:blue', 'O': 'tab:red'}
 Z_ELEMENTS = {'H': 1, 'C': 6, 'N': 7, 'O': 8}
 
-_, atom_dict = extract_centers_atoms(atomes_dir / "Multiwfn_Data" / "urea.txt")
+_, atom_dict = extract_centers_atoms(atomes_dir / "multiwfn_data" / "urea.txt")
 nums = list(atom_dict)
 centers = np.array([a['center'] for a in atom_dict.values()], dtype=float)
 Z = [int(a['Z']) for a in atom_dict.values()]

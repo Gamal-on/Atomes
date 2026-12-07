@@ -21,13 +21,13 @@ atomes_dir = Path(__file__).resolve().parent.parent
 if str(atomes_dir) not in sys.path:
     sys.path.append(str(atomes_dir))
 
-from Grid.becke_grid import generate_grid, rm, ANGSTROM_TO_BOHR
+from becke_grid.becke_grid import generate_grid, rm, ANGSTROM_TO_BOHR
 from Calculs.poids import becke_weights
 from Calculs.calcul import (
     chebyshev_weights, radial_weights, lebedev_weights, total_weights,
     n_rad, lebedev_order, lebedev_file,
 )
-from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
+from extract_parameters.extract_centers_atoms import extract_centers_atoms
 
 ELEMENTS = {'H': 1, 'C': 6, 'N': 7, 'O': 8}
 
@@ -50,7 +50,7 @@ def h2o():
 
 
 def uree():
-    _, atom_dict = extract_centers_atoms(atomes_dir / "Multiwfn_Data" / "urea.txt")
+    _, atom_dict = extract_centers_atoms(atomes_dir / "multiwfn_data" / "urea.txt")
     return atom_dict
 
 
