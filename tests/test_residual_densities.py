@@ -4,14 +4,19 @@ from __future__ import annotations
 
 import importlib.util
 import math
+import tempfile
 import unittest
 from pathlib import Path
 
 import numpy as np
 
 from Residual_Densities.fourier_map import (
+    BOHR_TO_ANGSTROM,
     build_delta_f_from_crystal_dicts,
     compute_residual_density_3d,
+    compute_residual_from_density_grid,
+    evaluate_fourier_density_at_points,
+    load_gaussian_cube,
     nb_points_periodique,
     reciprocal_basis,
 )
@@ -96,6 +101,84 @@ class TestResidualDensities(unittest.TestCase):
         self.assertTrue(np.all(np.isfinite(values)))
         self.assertAlmostEqual(float(np.mean(values)), 0.0, places=10)
         self.assertGreater(float(np.max(values)), 1.0)
+
+    def test_multi_cell_and_arbitrary_bounds_non_periodic(self) -> None:
+        a, b, c = 4.0, 4.0, 4.0
+        vol = a * b * c
+        # Multi-cell 2x2x1 must exactly duplicate the 1x1x1 periodic cell
+        _, _, _, v1 = compute_residual_density_3d(
+            {(1, 0, 0): complex(2.0, 0.5)}, cell_abc=(a, b, c), pas_cible=0.5, n_cells=(1, 1, 1)
+        )
+        x2, y2, z2, v2 = compute_residual_density_3d(
+            {(1, 0, 0): complex(2.0, 0.5)}, cell_abc=(a, b, c), pas_cible=0.5, n_cells=(2, 2, 1)
+        )
+        nx, ny, nz = v1.shape
+        self.assertEqual(v2.shape, (2 * nx, 2 * ny, nz))
+        np.testing.assert_allclose(v2[:nx, :ny, :], v1, atol=1e-13)
+        np.testing.assert_allclose(v2[nx:, ny:, :], v1, atol=1e-13)
+
+        # Arbitrary box + non-integer wavevector h = 0.5 (non-periodic over 1 cell!)
+        xb, yb, zb, vb = compute_residual_density_3d(
+            {(0.5, 0.0, 0.0): complex(3.0, 0.0)},
+            cell_abc=(a, b, c),
+            pas_cible=0.5,
+            bounds=((-2.0, 6.0), (0.0, 2.0), (0.0, 2.0)),
+        )
+        expected = (2.0 * 3.0 / vol) * np.cos(2.0 * math.pi * 0.5 * xb / a)
+        np.testing.assert_allclose(vb, expected, atol=1e-13)
+        # Pointwise evaluator must match 3D grid identically
+        pts = np.stack([xb, yb, zb], axis=-1)
+        v_pts = evaluate_fourier_density_at_points(
+            {(0.5, 0.0, 0.0): complex(3.0, 0.0)}, pts, cell_abc=(a, b, c), exclude_origin=True
+        )
+        np.testing.assert_allclose(v_pts, vb, atol=1e-13)
+
+    def test_non_periodic_direct_density_grid_and_cube_loader(self) -> None:
+        # Non-periodic experimental density = model + localized Gaussian defect (scaled by 2.5)
+        xs = np.linspace(-3.0, 5.0, 12)
+        ys = np.linspace(-2.0, 4.0, 10)
+        zs = np.linspace(-1.0, 3.0, 8)
+        xg, yg, zg = np.meshgrid(xs, ys, zs, indexing="ij")
+        pts = np.stack([xg, yg, zg], axis=-1)
+
+        f_model = {(0, 0, 0): complex(64.0, 0.0), (1, 0, 0): complex(8.0, 0.0)}
+        rho_model = evaluate_fourier_density_at_points(f_model, pts, exclude_origin=False)
+        defect = 0.25 * np.exp(-((xg - 1.2) ** 2 + (yg - 0.5) ** 2 + (zg - 0.8) ** 2))
+        rho_exp = 2.5 * (rho_model + defect)
+
+        delta_rho, stats = compute_residual_from_density_grid(
+            rho_exp=rho_exp,
+            points_ang=pts,
+            f_calc=f_model,
+            fit_scale=True,
+        )
+        self.assertAlmostEqual(stats["scale"], 2.5, delta=0.05)
+        self.assertGreater(stats["max_e_per_ang3"], 0.15)
+        self.assertEqual(delta_rho.shape, rho_model.shape)
+
+        # Synthetic Gaussian .cube file check (2x2x2 voxels, 1 atom)
+        cube_text = "\n".join([
+            "Synthetic cube",
+            "Test density",
+            "  1  0.0  0.0  0.0",
+            "  2  1.0  0.0  0.0",
+            "  2  0.0  1.0  0.0",
+            "  2  0.0  0.0  1.0",
+            "  6  6.0  0.0  0.0  0.0",
+            "1.0 2.0",
+            "3.0 4.0",
+            "5.0 6.0",
+            "7.0 8.0",
+        ])
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp) / "test.cube"
+            p.write_text(cube_text, encoding="utf-8")
+            c_pts, c_vals = load_gaussian_cube(p, convert_to_angstrom=True)
+
+        self.assertEqual(c_pts.shape, (2, 2, 2, 3))
+        self.assertEqual(c_vals.shape, (2, 2, 2))
+        np.testing.assert_allclose(c_pts[1, 1, 1], [BOHR_TO_ANGSTROM] * 3, atol=1e-12)
+        self.assertAlmostEqual(float(c_vals[0, 0, 0]), 1.0 / (BOHR_TO_ANGSTROM**3), places=8)
 
 
 if __name__ == "__main__":

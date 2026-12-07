@@ -117,6 +117,9 @@ def run_pipeline(
     radial_points: int = 40,
     lebedev_order: int = 29,
     pas_cible: float = 0.15,
+    n_cells: tuple[int, int, int] = (1, 1, 1),
+    bounds: tuple[tuple[float, float], tuple[float, float], tuple[float, float]]
+    | None = None,
     output_npz: Path | str | None = None,
     verbose: bool = True,
 ) -> tuple[ProjectState, dict[str, object]]:
@@ -404,6 +407,8 @@ def run_pipeline(
         pas_cible=pas_cible,
         fourier_sign=+1,
         apply_friedel_completion=False,
+        n_cells=n_cells,
+        bounds=bounds,
     )
     st.residual_density_grid = values
     metrics["n_expanded_reflections"] = len(delta_f_full)
@@ -513,6 +518,14 @@ def _build_arg_parser() -> argparse.ArgumentParser:
         "--pas", type=float, default=0.15, help="Pas cible de la carte 3D en Angstrom."
     )
     parser.add_argument(
+        "--cells",
+        type=int,
+        nargs=3,
+        default=(1, 1, 1),
+        metavar=("NX", "NY", "NZ"),
+        help="Nombre de mailles le long de (a, b, c) (default: 1 1 1).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=REPO_ROOT / "Residual_Densities" / "delta_rho_pipeline.npz",
@@ -529,6 +542,7 @@ if __name__ == "__main__":
         radial_points=args.radial,
         lebedev_order=args.lebedev,
         pas_cible=args.pas,
+        n_cells=tuple(args.cells),
         output_npz=args.output,
         verbose=True,
     )
