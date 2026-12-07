@@ -260,7 +260,9 @@ for e in common_keys:
     amp_dyn   = np.sqrt(FS_théorique_dynamique[e][0]**2 + FS_théorique_dynamique[e][1]**2)
     phi       = FS_théorique_dynamique[e][2]
 
-    F_hkl_list.append((amp_stat - amp_dyn) * np.exp(1j * phi))
+    # Facteur 2 pour les réflexions sans conjuguée de Friedel (-h, -k, -l) dans le jeu (ex. l > 0)
+    poids_friedel = 2.0 if (-h_r, -k_r, -l_r) not in common_keys else 1.0
+    F_hkl_list.append(poids_friedel * (amp_stat - amp_dyn) * np.exp(1j * phi))
     Gx_arr.append(h_r * b1[0])
     Gy_arr.append(h_r * b1[1] + k_r * b2[1])
     Gz_arr.append(h_r * b1[2] + k_r * b2[2] + l_r * b3[2])
@@ -285,7 +287,7 @@ for i, (f, gx, gy, gz) in enumerate(zip(F_hkl, Gx_arr, Gy_arr, Gz_arr)):
     print(f'\r[{bar}] {pct*100:5.1f}%  réflexion {i+1}/{total}',
           end='', flush=True)
 
-    G_dot_r = -2 * np.pi * (Px * gx + Py * gy + Pz * gz)
+    G_dot_r = 2 * np.pi * (Px * gx + Py * gy + Pz * gz)
     Delta_rho_2D += f * np.exp(1j * G_dot_r)
 
 print(f'\nCalcul terminé.')

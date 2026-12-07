@@ -71,25 +71,8 @@ b3 = np.array([
 
 
 # ==============================================================
-# INDICES ET PAS
+# RÉFLEXIONS COMMUNES ET FACTEURS DE STRUCTURE
 # ==============================================================
-hmin, hmax = -14, 14
-kmin, kmax = -14, 14
-lmin, lmax = -14, 14
-
-
-# le pas est calculé avec le critère de Shannon pas< 1/(2*hmax/a) avec hmax/a = Gmax 
-# Ici il n'est pas respecté car mon ordinnateur n'était pas suffisament puissant pour 
-# le faire fonctionner sinon.
-pas_x = 1   # Å
-pas_y = 1
-pas_z = 1
-
-dmin1, dmax1 = hmin * a, hmax * a
-dmin2, dmax2 = kmin * b, kmax * b
-dmin3, dmax3 = lmin * c, lmax * c
-
-
 # vérification que les clés sont communes aux trois dicts
 common_keys = (set(FS_théorique_dynamique)
                & set(FS_théorique_statique)
@@ -111,7 +94,9 @@ for e in common_keys:
     amp_dyn   = np.sqrt(FS_théorique_dynamique[e][0]**2 + FS_théorique_dynamique[e][1]**2)
     phi       = FS_théorique_dynamique[e][2]
 
-    F_hkl_list.append((amp_stat - amp_dyn) * np.exp(1j * phi))
+    # Facteur 2 pour les réflexions sans conjuguée de Friedel (-h, -k, -l) dans le jeu (ex. l > 0)
+    poids_friedel = 2.0 if (-h_r, -k_r, -l_r) not in common_keys else 1.0
+    F_hkl_list.append(poids_friedel * (amp_stat - amp_dyn) * np.exp(1j * phi))
     Gx_arr.append(h_r * b1[0])
     Gy_arr.append(h_r * b1[1] + k_r * b2[1])
     Gz_arr.append(h_r * b1[2] + k_r * b2[2] + l_r * b3[2])
@@ -121,29 +106,62 @@ Gx_arr = np.array(Gx_arr)
 Gy_arr = np.array(Gy_arr)
 Gz_arr = np.array(Gz_arr)
 
-x_vals = np.arange(dmin1, dmax1, pas_x)
-y_vals = np.arange(dmin2, dmax2, pas_y)
-z_vals = np.arange(dmin3, dmax3, pas_z)
+# ==============================================================
+# INDICES ET PAS (1 MAILLE PÉRIODIQUE, FIN ET AU CRITÈRE DE SHANNON)
+# ==============================================================
+hmax = max(abs(h) for h, _, _ in common_keys)
+kmax = max(abs(k) for _, k, _ in common_keys)
+lmax = max(abs(l) for _, _, l in common_keys)
 
-Nx, Ny, Nz = len(x_vals), len(y_vals), len(z_vals)
+
+def nb_points_periodique(longueur, indice_max, pas_cible=0.10):
+    """Retourne un nombre pair de points tel que pas = longueur / N
+    soit <= pas_cible et strictement inférieur à la limite de Shannon."""
+    pas_max = pas_cible
+    if indice_max > 0:
+        pas_shannon = longueur / (2 * indice_max)
+        pas_max = min(pas_cible, 0.99 * pas_shannon)
+    n = max(2, int(np.ceil(longueur / pas_max)))
+    if n % 2 != 0:
+        n += 1  # N pair pour échantillonner exactement 0 et L/2 (plans de symétrie)
+    return n
+
+
+# Une seule maille [0, a) x [0, b) x [0, c) suffit par périodicité de la série de Fourier.
+# Le pas divise exactement a, b, c pour éviter toute dérive d'échantillonnage.
+dmin1, dmax1 = 0.0, a
+dmin2, dmax2 = 0.0, b
+dmin3, dmax3 = 0.0, c
+
+pas_cible = 0.10  # Å — plus fin que la limite de Shannon (~0.174 Å)
+Nx = nb_points_periodique(a, hmax, pas_cible)
+Ny = nb_points_periodique(b, kmax, pas_cible)
+Nz = nb_points_periodique(c, lmax, pas_cible)
+
+pas_x = (dmax1 - dmin1) / Nx
+pas_y = (dmax2 - dmin2) / Ny
+pas_z = (dmax3 - dmin3) / Nz
+
+x_vals = np.linspace(dmin1, dmax1, Nx, endpoint=False)
+y_vals = np.linspace(dmin2, dmax2, Ny, endpoint=False)
+z_vals = np.linspace(dmin3, dmax3, Nz, endpoint=False)
+
 X, Y, Z = np.meshgrid(x_vals, y_vals, z_vals, indexing='ij')  # (Nx, Ny, Nz)
 
-Delta_rho_grid = np.zeros((Nx, Ny, Nz), dtype=complex)
+print(f"Grille 1 maille périodique : {Nx}×{Ny}×{Nz} = {X.size} points "
+      f"(pas : dx={pas_x:.4f} Å, dy={pas_y:.4f} Å, dz={pas_z:.4f} Å)")
 
-total = len(F_hkl)
-for i, (f, gx, gy, gz) in enumerate(zip(F_hkl, Gx_arr, Gy_arr, Gz_arr)):
+# Calcul vectorisé par séparabilité des exponentielles 1D :
+# exp(+2i*pi*(x*Gx + y*Gy + z*Gz)) = exp(+2i*pi*x*Gx) * exp(+2i*pi*y*Gy) * exp(+2i*pi*z*Gz)
+Ex = np.exp(2j * np.pi * np.outer(x_vals, Gx_arr))  # (Nx, M)
+Ey = np.exp(2j * np.pi * np.outer(y_vals, Gy_arr))  # (Ny, M)
+Ez = np.exp(2j * np.pi * np.outer(z_vals, Gz_arr))  # (Nz, M)
 
-    # Barre de progression sur les réflexions 
-    pct    = (i + 1) / total
-    filled = int(40 * pct)
-    bar    = '█' * filled + '░' * (40 - filled)
-    print(f'\r[{bar}] {pct*100:5.1f}%  réflexion {i+1}/{total}',
-          end='', flush=True)
+Delta_rho_grid = np.empty((Nx, Ny, Nz), dtype=complex)
+for iz in range(Nz):
+    Delta_rho_grid[:, :, iz] = Ex @ (Ey * (F_hkl * Ez[iz])).T
 
-    G_dot_r = - 2 * np.pi *( X * gx + Y * gy + Z * gz )         # broadcasting (Nx, Ny, Nz)
-    Delta_rho_grid += f * np.exp(1j * G_dot_r)  # accumulation
-
-print(f'\nCalcul terminé — {Delta_rho_grid.size} points.')
+print(f'Calcul terminé — {Delta_rho_grid.size} points ({len(F_hkl)} réflexions).')
 
 
 values = np.real(Delta_rho_grid) / V   # (Nx, Ny, Nz)
