@@ -1,0 +1,19 @@
+! B3LYP/G 6-311G(d,p) TightSCF Aim Bohrs
+# Single-point B3LYP/G / 6-311G(d,p) strictement ceteris paribus avec Multiwfn_Data/urea.txt.
+# Remarque : le format .wfn de Multiwfn/ChemCompute affiche "THE HF ENERGY = -225.336415166488",
+# ce qui correspond en realite a B3LYP/G (VWN3) / 6-311G(d,p) (ecart 0.32 mHa du a 5d vs 6d).
+# Geometrie nucleaire exacte (en Bohr) extraite de Multiwfn_Data/urea.txt (sans re-optimisation).
+
+%pal nprocs 1 end
+%maxcore 2000
+
+* xyz 0 1
+C   0.00000000   0.00000000   0.27127625
+O   0.00000000   0.00000000   2.57183145
+N  -0.00000000   2.19124748  -1.13016901
+H  -0.00000000   3.82399079  -0.16283653
+H  -0.00000000   2.24084147  -3.02713496
+N   0.00000000  -2.19124748  -1.13016901
+H   0.00000000  -2.24084147  -3.02713496
+H   0.00000000  -3.82399079  -0.16283653
+*

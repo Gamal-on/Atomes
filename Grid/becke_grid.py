@@ -29,8 +29,9 @@ def generate_grid(radial_lenght, centers_coordinates, ordre_choisi, r_m=0.5, uni
         print(f"Erreur : Le fichier {file_name} est introuvable.")
         return None
 
-    phi = lebedev_data_array[:, 0]
-    theta = lebedev_data_array[:, 1]
+    # Les fichiers lebedev_*.txt fournissent phi et theta en degrés
+    phi = np.deg2rad(lebedev_data_array[:, 0])
+    theta = np.deg2rad(lebedev_data_array[:, 1])
 
     # Generating radial points (Gauss-Chebyshev type)
     i_range = np.arange(1, radial_lenght+1)
@@ -133,7 +134,7 @@ def plot_multicenter_grid(cart_array, centers_bohr):
     ax = fig.add_subplot(111, projection='3d')
     
     # On choisit une palette de couleurs (tab10, jet, viridis, etc.)
-    colors = plt.cm.get_cmap('tab10', n_atoms)
+    colors = plt.colormaps['tab10'].resampled(n_atoms)
     
     # Conversion globale pour le calcul des limites (plus simple)
     grid_bohr = cart_array * ANGSTROM_TO_BOHR

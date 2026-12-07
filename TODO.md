@@ -1,6 +1,7 @@
 # Choses à faire — Projet Atome
 
 > Retranscription du tableau d'avancement et répartition des tâches de l'équipe.
+> Sur la branche **`damien-IA`**, les tâches ci-dessous ont été avancées/complétées et validées par la suite de tests `tests/` (`18/18 OK`).
 
 ---
 
@@ -22,51 +23,45 @@ Extra ──▶ ① Grille ──▶ ② HAR ──▶ ③ Diffusion ──▶ �
 
 ---
 
-## 2. État d'avancement par étape
+## 2. État d'avancement par étape (sur `damien-IA`)
 
 | Étape | Développement / Statut | Tests | Responsable(s) |
 | :--- | :--- | :--- | :--- |
-| **① Grille** | À vérifier | Mettre les tests dans le dossier `test` | Garance (code), Garance & Yann (tests) |
-| **② HAR** | **OK** | Tests faits (**OK**) + comparer notre HAR avec ceux de Tonto (faire une notice) | Damien (comparaison Tonto & notice) |
-| **③ Diffusion** | À terminer | Refaire des nouveaux tests et vérifier que ça marche | Yann |
-| **④ DW** | - Coller l'ancienne version<br>- Crystal nouvelle version | Faire des tests | Mathilde & Garance (code), Mathilde (tests) |
-| **⑤ Structure** | **OK**<br>*(Point à voir : comment récupérer les données de diffusion ?)* | Faire des tests *(à faire)* | — |
-| **⑥ Carte** | **OK** | Faire des tests *(à faire)* | — |
+| **① Grille** | **Corrigé & vérifié** *(bug degrés → radians Lebedev corrigé dans `Grid/becke_grid.py`, imports corrigés dans `Grid/calcul.py`)* | `tests/test_grid.py` (**OK**) | Garance (code), Garance & Yann (tests) |
+| **② HAR** | **OK** | `tests/test_hirshfeld.py` + benchmark **ORCA 6.1.1 + NoSpherA2** (`Benchmark_ORCA/nosphera2/urea_ref.tsc`, $R(f_j) = 0{,}29\,\%$) + notice `Benchmark_ORCA/README.md` (**OK**) | Damien (comparaison & notice) |
+| **③ Diffusion** | **Implémenté** (`Diffusion/scattering_factors.py`, 32,0000 $e^-$ conservés, renseigne `dict_atom["f_j"]`) | `tests/test_diffusion.py` (**OK**) | Yann |
+| **④ DW** | **Implémenté** (`Structure_Factors/structure_factors.py` : parseur ADP CRYSTAL14 + Birkedal 123 K symétrisés $P\bar{4}2_1m$ + Gram-Charlier optionnel) ; reste à intégrer la nouvelle version CRYSTAL si besoin | `tests/test_structure_factors.py` (**OK**) | Mathilde & Garance (code), Mathilde (tests) |
+| **⑤ Structure** | **OK** *(pont `dict_atom["f_j"]` → $F(h,k,l)$ résolu dans `Structure_Factors/structure_factors.py`)* | `tests/test_structure_factors.py` (**OK**) | — |
+| **⑥ Carte** | **OK** *(module réutilisable `Residual_Densities/fourier_map.py`)* | `tests/test_residual_densities.py` (**OK**) | — |
 
 ---
 
 ## 3. Tâches à faire par personne
 
 ### Damien
-- [ ] **HAR / Tonto** : Comparer notre HAR avec ceux de Tonto et rédiger une **notice**.
-- [ ] **Orca / Tonto** : Lire/faire la documentation pour savoir lequel utiliser *(en lien avec la comparaison HAR / Tonto)*.
-- [ ] **Cas anharmonique (Gram-Charlier)** : Se renseigner.
-- [ ] **Base de données TAAM ?** : À chercher.
+- [x] **HAR / ORCA + NoSpherA2** : Générer la table `.tsc` de référence, comparer notre HAR (`R = 0.29 %`) et rédiger la notice ([`Benchmark_ORCA/README.md`](Benchmark_ORCA/README.md)).
+- [x] **Orca / Tonto** : Documenter le choix ORCA + NoSpherA2 vs Tonto ([`JUSTIFICATION_BENCHMARK_HAR.md`](JUSTIFICATION_BENCHMARK_HAR.md)).
+- [x] **Cas anharmonique (Gram-Charlier)** : Se renseigner et documenter l'intégration ([`INTEGRATION_ANHARMONICITE.md`](INTEGRATION_ANHARMONICITE.md), implémenté dans `debye_waller_gram_charlier`).
+- [x] **Base de données TAAM** : Recherche effectuée et documentée ([`RECHERCHE_TAAM.md`](RECHERCHE_TAAM.md) : MATTS/UBDB, ELMAM2, Invariom).
 
 ### Garance
-- [ ] **① Grille** : Vérifier le module Grille.
-- [ ] **① Grille (tests)** : Mettre les tests dans le dossier `test` *(avec Yann)*.
-- [ ] **④ DW** : Coller l'ancienne version & intégrer la nouvelle version de Crystal *(avec Mathilde)*.
+- [x] **① Grille** : Vérification effectuée et bug critique degrés $\to$ radians corrigé (`Grid/becke_grid.py`).
+- [x] **① Grille (tests)** : Tests ajoutés dans `tests/test_grid.py`.
+- [ ] **④ DW** : Vérifier/intégrer la nouvelle version de Crystal *(avec Mathilde)*.
 - [ ] **Formation** : Se former à **Crystal** *(avec Mathilde)*.
 
 ### Yann
-- [ ] **① Grille (tests)** : Mettre les tests dans le dossier `test` *(avec Garance)*.
-- [ ] **③ Diffusion** : Terminer le module Diffusion.
-- [ ] **③ Diffusion (tests)** : Refaire des nouveaux tests et s'assurer que tout fonctionne.
+- [x] **① Grille (tests)** : Tests ajoutés dans `tests/test_grid.py`.
+- [x] **③ Diffusion** : Module `Diffusion/scattering_factors.py` implémenté (`dict_atom["f_j"]`).
+- [x] **③ Diffusion (tests)** : Tests ajoutés et validés contre NoSpherA2 (`tests/test_diffusion.py`).
 
 ### Mathilde
-- [ ] **④ DW** : Coller l'ancienne version & intégrer la nouvelle version de Crystal *(avec Garance)*.
-- [ ] **④ DW (tests)** : Faire des tests pour le module DW.
+- [ ] **④ DW** : Vérifier/intégrer la nouvelle version de Crystal *(avec Garance)*.
+- [x] **④ DW (tests)** : Tests ajoutés dans `tests/test_structure_factors.py`.
 - [ ] **Formation** : Se former à **Crystal** *(avec Garance)*.
-- [ ] **Validation de la chaîne ① → ③** *(à partir de `dict_atom["f_j"]`)* :
-  - [ ] Calculer les facteurs de structure ($F_{\text{structure}}$) à $T = 0\text{ K}$.
-  - [ ] Les comparer à ceux de **Crystal**.
+- [x] **Validation de la chaîne ① → ③** *(à $T = 0\text{ K}$ face à CRYSTAL14)* : Validé dans `tests/test_structure_factors.py` ($F(0,0,0) = 64$, $R_1 = 1{,}50\,\%$ et $R_{\text{complexe}} = 1{,}50\,\%$ avec les positions cristallines CRYSTAL14).
 
 ### Non assigné (à répartir)
-- [ ] **⑤ Structure (tests)** : Écrire et ajouter des tests pour le module Structure.
-- [ ] **⑥ Carte (tests)** : Écrire et ajouter des tests pour le module Carte (densités résiduelles).
-
----
-
-## 4. Points ouverts / rappels
-- **⑤ Structure** : Clarifier comment récupérer les données de diffusion en entrée.
+- [x] **⑤ Structure (tests)** : Tests écrits et validés dans `tests/test_structure_factors.py`.
+- [x] **⑥ Carte (tests)** : Tests écrits et validés dans `tests/test_residual_densities.py`.
+- [ ] **Intégration `main.py`** : Brancher le pipeline complet ① → ⑥ dans `main.py` une fois les branches de l'équipe fusionnées.

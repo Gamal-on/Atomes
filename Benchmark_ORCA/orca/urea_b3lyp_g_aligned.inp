@@ -1,0 +1,18 @@
+! B3LYP/G 6-311G(d,p) TightSCF Aim
+# Single-point strictement ceteris paribus avec Multiwfn_Data/urea.txt
+# Coordonnees transformees par rotation rigide R_z(-45 deg) + translation
+# pour correspondre exactement a urea_gas_in_cell.cif dans NoSpherA2.
+
+%pal nprocs 1 end
+%maxcore 2000
+
+* xyz 0 1
+C     0.0000000000    2.7890000000    1.5379452000
+O     0.0000000000    2.7890000000    2.7553465843
+N     0.8199314875    3.6089314875    0.7963323061
+H     1.4308792071    4.2198792071    1.3082226099
+H     0.8384888045    3.6274888045   -0.2074988445
+N    -0.8199314875    1.9690685125    0.7963323061
+H    -0.8384888045    1.9505111955   -0.2074988445
+H    -1.4308792071    1.3581207929    1.3082226099
+*

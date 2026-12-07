@@ -1,8 +1,11 @@
 import numpy as np
 from pathlib import Path
 
-# Importation de la fonction génératrice
-from becke_grid import generate_grid
+# Importation de la fonction génératrice (fonctionne en package et en script direct)
+try:
+    from Grid.becke_grid import generate_grid
+except ImportError:
+    from becke_grid import generate_grid
 
 # =========================================================
 # 1. Fonctions de partitionnement de Becke
