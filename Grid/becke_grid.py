@@ -18,136 +18,108 @@ ANGSTROM_TO_BOHR = 1.8897259886
 
 BRAGG_RADII = radii.BRAGG #elles sont en BOHR
 rm = {charges : 0.5*BRAGG_RADII[charges] for charges in range(119)}
-#test
-rm[1] = 2*rm[1]
-print(rm[6])
+#test #rm[1] = 2*rm[1]
 
-    
-def generate_grid(radial_lenght, centers_coordinates, ordre_choisi, units='bohr'):
+
+def generate_grid(atom_dict, n_radial, lebedev_order):
     """
-    Returns a multicenters 3 axes dictionary (axe 0 : nb atoms, axe 1 : point index, axe 3 : coordinates of the point)
-    Arguments : 
-    - number_radial_points : number of radial points
-    - centers_coordinates : dictionnary of coordinates of the centers (N x 3) with the nature of the atom ex : {'O' : (0,0,0); ...}
-    - ordre_choisi : order of the Lebedev grid
-    - charge_atom : list that contains the charge of each atom so they can be differanciated
+    Generates the multicenter grid: one atomic grid (Gauss-Chebyshev x Lebedev) per atom.
+
+    Arguments :
+    - atom_dict     : {atom_num: {'element': str, 'Z': float, 'center': (3,) array in bohr, ...}}
+    - n_radial      : number of radial points per atom
+    - lebedev_order : order of the Lebedev grid (a file lebedev_{order}.txt must exist)
+
+    Returns :
+    - cart_array : {atom_num: (n_radial * n_ang, 3) array}, the points of each atom, in bohr.
+                   Points are ordered shell by shell: index k = i_rad * n_ang + j_ang.
+    - grid       : (N_atoms * n_radial * n_ang, 3) array, the full grid in bohr:
+                   the atomic grids stacked in the order of atom_dict.
     """
-    
-    # Loading lebedev data
-    directory_script = Path(__file__).parent
-    file_name = f"lebedev_{ordre_choisi}.txt"
-    path_complete = directory_script / file_name
 
-    try:
-        lebedev_data_array = np.loadtxt(path_complete)
-    except FileNotFoundError:
-        print(f"Erreur : Le fichier {file_name} est introuvable.")
-        return None
+    # Loading Lebedev data: columns phi, theta (in degrees), weight
+    path_complete = Path(__file__).parent / f"lebedev_{lebedev_order}.txt"
+    if not path_complete.exists():
+        raise FileNotFoundError(f"Le fichier {path_complete.name} est introuvable.")
+    lebedev_data_array = np.loadtxt(path_complete)
 
-    phi = lebedev_data_array[:, 0]*np.pi/180
-    theta = lebedev_data_array[:, 1]*np.pi/180
+    phi = lebedev_data_array[:, 0] * np.pi / 180
+    theta = lebedev_data_array[:, 1] * np.pi / 180
 
-    # Generating radial points (Gauss-Chebyshev type)
-    i_range = np.arange(1, radial_lenght+1)
-    x_i = np.cos(np.pi * i_range / (radial_lenght + 1))
-    r_i = {}
-    for el in centers_coordinates.keys():
-        r_i[el] = rm[charge(el)] * (1 + x_i) / (1 - x_i)
-    #r_i est un dictionnaire qui à chaque atome (clé) associe une liste de points 
-    
-    
-    X_unit = np.sin(theta) * np.cos(phi)
-    Y_unit = np.sin(theta) * np.sin(phi)
-    Z_unit = np.cos(theta)
+    # Directions on the unit sphere
+    unit_sphere = np.column_stack((
+        np.sin(theta) * np.cos(phi),
+        np.sin(theta) * np.sin(phi),
+        np.cos(theta),
+    ))   # (n_ang, 3)
 
-
-    # Cartesian coordinates on the unit sphere
-    unit_sphere = np.column_stack((X_unit, Y_unit, Z_unit))   # (N_ang, 3)
-
-    grille_relative = {}
-    for el in centers_coordinates.keys():
-        grille_relative[el] = (r_i[el][:, None, None] * unit_sphere[None, :, :]).reshape(-1, 3)
-        
+    # Gauss-Chebyshev (second kind) abscissas in [-1, 1]
+    i_range = np.arange(1, n_radial + 1)
+    x_i = np.cos(np.pi * i_range / (n_radial + 1))
 
     cart_array = {}
-    for el, positions in centers_coordinates.items():
-        pos = np.atleast_2d(np.array(positions, dtype=float))   # (N_el, 3)
+    for atom_num, atom in atom_dict.items():
+        # Radial points, mapped to [0, inf[ with the r_m of this element (Becke eq. 25)
+        r_i = rm[int(atom['Z'])] * (1 + x_i) / (1 - x_i)                       # (n_radial,)
 
-        if units == 'bohr':
-            pos = pos * BOHR_TO_ANGSTROM
+        # Every radius combined with every direction, then flattened
+        relative = (r_i[:, None, None] * unit_sphere[None, :, :]).reshape(-1, 3)  # (n_radial * n_ang, 3)
 
-        # grille relative en Å (r_i est en bohr, car rm l'est)
-        rel = grille_relative[el] * BOHR_TO_ANGSTROM            # (N_points, 3)
+        # Centered on the nucleus
+        cart_array[atom_num] = relative + np.asarray(atom['center'], dtype=float)
 
-        cart_array[el] = rel[np.newaxis, :, :] + pos[:, np.newaxis, :]
-        # forme : {'element' : (N_el, N_points, 3)}
+    grid = np.concatenate(list(cart_array.values()))
 
-    return cart_array
+    return cart_array, grid
 
 
-### TEST 1 - OXYGENE ###
-#test avec l'oxygène
-"""
-cart_array = generate_grid(50, {'O': (0, 0, 0)}, 53, units='bohr')
+def export_grid_for_multiwfn(grid, output_path):
+    """
+    Writes the full grid in the format read by Multiwfn: the number of points, then one line x y z per point.
 
-p = cart_array['O'].reshape(-1, 3)
-print(p.shape)    # (48700, 3)
+    Arguments :
+    - grid        : (N_points, 3) array in bohr, as returned by generate_grid
+    - output_path : path of the file to write
 
-fig = plt.figure()
-ax = fig.add_subplot(projection='3d')
-ax.scatter(p[::, 0], p[::, 1], p[::, 2], s=1)
-plt.show()"""
+    Every point is written, in the same order as grid: the k-th value computed by Multiwfn
+    then corresponds to the k-th point of grid. No point must be removed here.
+    """
+    grid = np.asarray(grid, dtype=float)
+    np.savetxt(output_path, grid, fmt="%20.10f", delimiter="  ", header=str(len(grid)), comments="")
 
-### TEST 2 - H2O en respectant la symétrie des groupes de Lebdev###
-centers = {
-    'O': [(0.0, 0.0, 0.0)],
-    'H': [(0.0,  0.757, 0.587),
-          (0.0, -0.757, 0.587)],
-}
 
-n_rad, n_ang = 10, 974
-cart_array = generate_grid(n_rad, centers, 53, units='angstrom')
-rayon_min, rayon_max = 0.15, 3.0   # Å : zone qui t'intéresse
-pas = 4                            # une sphère sur 4
 
-fig = plt.figure()
-ax = fig.add_subplot(projection='3d')
-couleurs = {'O': 'red', 'H': 'blue'}
+### TEST - H2O : run this file directly (python Grid/becke_grid.py) ###
+if __name__ == "__main__":
+    atom_dict_h2o = {
+        1: {'element': 'O', 'Z': 8.0, 'center': np.array([0.0,  0.000, 0.000]) * ANGSTROM_TO_BOHR},
+        2: {'element': 'H', 'Z': 1.0, 'center': np.array([0.0,  0.757, 0.587]) * ANGSTROM_TO_BOHR},
+        3: {'element': 'H', 'Z': 1.0, 'center': np.array([0.0, -0.757, 0.587]) * ANGSTROM_TO_BOHR},
+    }
 
-for el, arr in cart_array.items():
-    for atom in arr:
-        shells = atom.reshape(n_rad, n_ang, 3)
-        centre = shells[0].mean(axis=0)
+    n_rad, n_ang = 10, 974
+    cart_array, grid = generate_grid(atom_dict_h2o, n_rad, 53)
+    print("grille complète :", grid.shape)
+
+    rayon_min, rayon_max = 0.3, 6.0   # bohr : zone qui t'intéresse
+    pas = 4                           # une sphère sur 4
+
+    fig = plt.figure()
+    ax = fig.add_subplot(projection='3d')
+    couleurs = {'O': 'red', 'H': 'blue'}
+
+    for atom_num, points in cart_array.items():
+        shells = points.reshape(n_rad, n_ang, 3)
+        centre = atom_dict_h2o[atom_num]['center']
         r = np.linalg.norm(shells[:, 0, :] - centre, axis=1)    # rayon de chaque sphère
-        garde = np.where((r > rayon_min) & (r < rayon_max))[0][::pas]in Angstrom, of shape (N_atoms, N_points, 3)
+        garde = np.where((r > rayon_min) & (r < rayon_max))[0][::pas]
         p = shells[garde].reshape(-1, 3)
-        ax.scatter(p[:, 0], p[:, 1], p[:, 2], s=2, c=couleurs[el])
+        ax.scatter(p[:, 0], p[:, 1], p[:, 2], s=2, c=couleurs[atom_dict_h2o[atom_num]['element']])
 
-ax.set_xlim(-3, 3); ax.set_ylim(-3, 3); ax.set_zlim(-3, 3)
-ax.set_box_aspect((1, 1, 1))
-plt.show()
+    ax.set_xlim(-6, 6); ax.set_ylim(-6, 6); ax.set_zlim(-6, 6)
+    ax.set_box_aspect((1, 1, 1))
+    plt.show()
 
-
-
-def export_grid_for_multiwfn(cart_array, output_path, centers_bohr, r_cutoff=50.0):
-    #modification
-    all_points = np.concatenate(
-        [arr.reshape(-1, 3) for arr in cart_array.values()]
-    ) * ANGSTROM_TO_BOHR
-    centers = np.asarray(centers_bohr, dtype=float)
-
-    dists = np.linalg.norm(
-        all_points[:, np.newaxis, :] - centers[np.newaxis, :, :], axis=2
-    )
-    min_dist = dists.min(axis=1)
-
-    filtered = all_points[min_dist <= r_cutoff]
-    print(f"Points avant cutoff : {len(all_points)}, après : {len(filtered)}")
-
-    with open(output_path, 'w') as f:
-        f.write(f"{len(filtered)}\n")
-        for x, y, z in filtered:
-            f.write(f"{x:20.10f}  {y:20.10f}  {z:20.10f}\n")
 
 
 

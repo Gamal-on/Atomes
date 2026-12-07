@@ -3,7 +3,7 @@ from pathlib import Path
 from Extract_Parameters.extract_promolecule_density import load_density_promolecule
 from state import ProjectState
 from Extract_Parameters.extract_centers_atoms import extract_centers_atoms
-from Grid.becke_grid import generate_grid, plot_multicenter_grid
+from Grid.becke_grid import generate_grid
 from Extract_Parameters.extract_eletronic_densities import load_electronic_density
 from Partitioning.calcul_weights import hirshfeld_weight
 from Partitioning.plot_weights import plot_weight
@@ -32,7 +32,7 @@ state.promolecule_density = load_density_promolecule("Multiwfn_Data/urea_promole
 
 # Do not change the parameters, unless you are willing to generate new density files with Multiwfn
 
-state.grid = generate_grid(19, state.centers, 53)
+cart_array, state.grid = generate_grid(state.atom_dict, 19, 53)
 
 # Plotting the grid : to visualize the grid, enter the following line of code : 
 
