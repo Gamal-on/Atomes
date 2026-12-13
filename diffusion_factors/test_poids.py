@@ -1,7 +1,7 @@
 """Vérification de tous les poids d'intégration de la grille.
 
-Lancer :  python Calculs/test_poids.py   (affiche chaque vérification avec sa valeur)
-     ou :  pytest Calculs/test_poids.py
+Lancer :  python diffusion_factors/test_poids.py   (affiche chaque vérification avec sa valeur)
+     ou :  pytest diffusion_factors/test_poids.py
 
 Chaque test compare une intégrale calculée avec les poids à sa valeur exacte connue :
   1. Gauss-Tchebychev   : ∫_{-1}^{1} f(x) dx
@@ -21,15 +21,17 @@ atomes_dir = Path(__file__).resolve().parent.parent
 if str(atomes_dir) not in sys.path:
     sys.path.append(str(atomes_dir))
 
-from becke_grid.becke_grid import generate_grid, rm, ANGSTROM_TO_BOHR
-from Calculs.poids import becke_weights
-from Calculs.calcul import (
-    chebyshev_weights, radial_weights, lebedev_weights, total_weights,
-    n_rad, lebedev_order, lebedev_file,
+from becke_grid.becke_grid import (
+    generate_grid, gauss_chebyshev, radial_grid, lebedev,
 )
+from parameters.constants import ANGSTROM_TO_BOHR
+from parameters.grid import (
+    BECKE_N_ITER, BRAGG_SLATER_RADII_ANGSTROM, LEBEDEV_ORDER, N_RADIAL, R_M,
+)
+from diffusion_factors.poids import becke_weights
+from diffusion_factors.calcul import total_weights
 from extract_parameters.extract_centers_atoms import extract_centers_atoms
 
-ELEMENTS = {'H': 1, 'C': 6, 'N': 7, 'O': 8}
 
 
 def check(nom, valeur, attendu, tol_rel):
@@ -57,8 +59,8 @@ def uree():
 # ---------------------------------------------------------------- 1. Gauss-Tchebychev
 
 def test_chebyshev():
-    for n in (n_rad, 50):
-        x, w = chebyshev_weights(n)
+    for n in (19, 50):
+        x, w = gauss_chebyshev(n)
         # ∫ 1 dx et ∫ x² dx ne sont pas exacts (1 n'est pas de la forme √(1-x²) × polynôme) :
         # l'erreur diminue quand n augmente (≈ 2e-3 pour n = 19)
         check(f"n={n}  Σ w_i  (= ∫ 1 dx)", w.sum(), 2.0, 1e-2)
@@ -71,9 +73,9 @@ def test_chebyshev():
 # ---------------------------------------------------------------- 2. Poids radiaux
 
 def test_radial():
-    for el, Z in ELEMENTS.items():
-        for n in (n_rad, 50):
-            r, w = radial_weights(n, rm[Z])
+    for el in R_M:
+        for n in (N_RADIAL[el], 50):
+            r, w = radial_grid(n, R_M[el])
             assert np.all(w > 0) and np.all(np.diff(r) < 0), "poids radiaux négatifs ou rayons non ordonnés"
             # ∫_0^∞ r^k e^{-r} r² dr = (k+2)!
             for k in (0, 2):
@@ -84,15 +86,8 @@ def test_radial():
 
 # ---------------------------------------------------------------- 3. Lebedev
 
-def directions_lebedev():
-    """Directions unitaires de Lebedev, obtenues avec generate_grid (le vrai code) sur un atome à l'origine."""
-    _, grid = generate_grid({1: {'Z': 1.0, 'center': np.zeros(3)}}, 1, lebedev_order)
-    return grid / np.linalg.norm(grid, axis=1, keepdims=True)
-
-
 def test_lebedev():
-    w = lebedev_weights(lebedev_file)
-    u = directions_lebedev()
+    u, w = lebedev(LEBEDEV_ORDER)
     x, y, z = u.T
     assert len(w) == len(u)
     check("Σ w  (= aire de la sphère 4π)", w.sum(), 4 * np.pi, 1e-10)
@@ -106,17 +101,17 @@ def test_lebedev():
 # ---------------------------------------------------------------- 4. Becke
 
 def verifie_becke(nom, atom_dict):
-    _, grid = generate_grid(atom_dict, n_rad, lebedev_order)
+    _, grid, _ = generate_grid(atom_dict, R_M, N_RADIAL, LEBEDEV_ORDER)
     centers = np.array([a['center'] for a in atom_dict.values()], dtype=float)
-    Z = [int(a['Z']) for a in atom_dict.values()]
+    radii = np.array([BRAGG_SLATER_RADII_ANGSTROM[a['element']] for a in atom_dict.values()])
 
-    w = becke_weights(grid, centers, Z)                        # (M, N)
+    w = becke_weights(grid, centers, radii, BECKE_N_ITER)          # (M, N)
     check(f"{nom}  max |Σ_A w_A - 1|", np.abs(w.sum(axis=0) - 1).max(), 0.0, 1e-12)
     check(f"{nom}  min des w_A (doit être ≥ 0)", min(w.min(), 0.0), 0.0, 1e-12)
     check(f"{nom}  max des w_A (doit être ≤ 1)", max(w.max(), 1.0), 1.0, 1e-12)
 
     # Sur chaque noyau, le poids de l'atome lui-même vaut 1
-    w_noyaux = becke_weights(centers, centers, Z)              # (M, M)
+    w_noyaux = becke_weights(centers, centers, radii, BECKE_N_ITER)  # (M, M)
     check(f"{nom}  min_A w_A(noyau A)", w_noyaux.diagonal().min(), 1.0, 1e-12)
 
 
@@ -131,8 +126,10 @@ def test_becke_uree():
 # ---------------------------------------------------------------- 5. Poids totaux
 
 def verifie_total(nom, atom_dict):
-    _, grid = generate_grid(atom_dict, n_rad, lebedev_order)
-    W = total_weights(atom_dict, grid, n_rad, lebedev_file)
+    cart_array, grid, quadrature_weights = generate_grid(atom_dict, R_M, N_RADIAL, LEBEDEV_ORDER)
+    centers = np.array([a['center'] for a in atom_dict.values()], dtype=float)
+    radii = np.array([BRAGG_SLATER_RADII_ANGSTROM[a['element']] for a in atom_dict.values()])
+    W = total_weights(cart_array, quadrature_weights, centers, radii, BECKE_N_ITER)
     assert W.shape == (len(grid),) and np.all(W >= 0)
 
     # Une gaussienne normalisée (charge 1) sur chaque atome : chacune doit s'intégrer à 1
@@ -169,5 +166,5 @@ if __name__ == "__main__":
         except AssertionError as e:
             echecs += 1
             print(f"  -> ÉCHEC : {e}")
-    print(f"\n{len(tests) - echecs}/{len(tests)} tests réussis (grille : {n_rad} points radiaux, Lebedev {lebedev_order})")
+    print(f"\n{len(tests) - echecs}/{len(tests)} tests réussis (points radiaux {N_RADIAL}, Lebedev {LEBEDEV_ORDER})")
     sys.exit(1 if echecs else 0)

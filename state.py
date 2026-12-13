@@ -20,7 +20,9 @@ class Grid:
                     computed by Multiwfn corresponds to points[k].
     cart_array    : {atom_num: (n_radial * n_ang, 3)} the points of each atomic grid, in bohr.
                     np.concatenate(list(cart_array.values())) gives points.
-    n_radial      : number of radial shells per atom (Gauss-Chebyshev).
+    quadrature_weights : (N_points,) radial x angular weights of each point (r^2 included),
+                    from generate_grid.
+    n_radial      : number of radial shells, per element (Gauss-Chebyshev).
     lebedev_order : order of the Lebedev angular grid.
     weights       : (N_points,) integration weights (radial x angular x Becke),
                     needed to integrate quantities over the grid.
@@ -28,7 +30,8 @@ class Grid:
 
     points: np.ndarray
     cart_array: dict[int, np.ndarray] = field(default_factory=dict)
-    n_radial: int | None = None
+    quadrature_weights: np.ndarray | None = None
+    n_radial: dict[str, int] | None = None
     lebedev_order: int | None = None
     weights: np.ndarray | None = None
 

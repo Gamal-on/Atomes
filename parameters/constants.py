@@ -1,0 +1,4 @@
+"""Constantes physiques du projet (CODATA 2018)."""
+
+BOHR_TO_ANGSTROM = 0.529177210903
+ANGSTROM_TO_BOHR = 1 / BOHR_TO_ANGSTROM

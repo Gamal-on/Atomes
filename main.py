@@ -4,6 +4,7 @@ from extract_parameters.extract_promolecule_density import load_density_promolec
 from state import ProjectState, Grid
 from extract_parameters.extract_centers_atoms import extract_centers_atoms
 from becke_grid.becke_grid import generate_grid
+from parameters.grid import LEBEDEV_ORDER, N_RADIAL, R_M
 from extract_parameters.extract_eletronic_densities import load_electronic_density
 from hirshfeld_partitioning.calcul_weights import hirshfeld_weight
 from hirshfeld_partitioning.plot_weights import plot_weight
@@ -30,17 +31,22 @@ state.promolecule_density = load_density_promolecule("multiwfn_data/urea_promole
 
 ## --- 2. Generating the grid ---
 
-# Do not change the parameters, unless you are willing to generate new density files with Multiwfn:
-# the densities read above must have been computed by Multiwfn on this exact grid
-# (exported with becke_grid.becke_grid.export_grid_for_multiwfn(state.grid.points, ...)).
+# Grid parameters are in parameters/grid.py. Do not change them unless you regenerate
+# the density files with Multiwfn: the densities read above must have been computed
+# on this exact grid (exported with becke_grid.becke_grid.export_grid_for_multiwfn).
 
-N_RADIAL = 19
-LEBEDEV_ORDER = 53
+cart_array, grid, quadrature_weights = generate_grid(
+    state.atom_dict, R_M, N_RADIAL, LEBEDEV_ORDER
+)
+state.grid = Grid(
+    points=grid,
+    cart_array=cart_array,
+    quadrature_weights=quadrature_weights,
+    n_radial=N_RADIAL,
+    lebedev_order=LEBEDEV_ORDER,
+)
 
-cart_array, grid = generate_grid(state.atom_dict, N_RADIAL, LEBEDEV_ORDER)
-state.grid = Grid(points=grid, cart_array=cart_array, n_radial=N_RADIAL, lebedev_order=LEBEDEV_ORDER)
-
-# Plotting the grid : run `python becke_grid/becke_grid.py` (test on H2O)
+# Plotting the grid : run `python -m becke_grid.becke_grid` (test on H2O)
 
 
 
