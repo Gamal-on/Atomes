@@ -64,7 +64,11 @@ Conclusions :
 
 ## Moyenne sphérique
 
-`form_factor_spherical` (974 directions de Lebedev) et la formule exacte Σ_k W_k ρ(r_k) sin(q r_k)/(q r_k) donnent les mêmes valeurs (0,999873 ; 0,885716 ; 0,639549 ; 0,250982 ; 0,046329 pour q = 0 ; 0,5 ; 1 ; 2 ; 4, avec 19 points radiaux), en 34 s contre 0,02 s.
+Avant la PR #29, `form_factor_spherical` moyennait `form_factor` sur 974 directions de Lebedev. Sur une densité 1s de H, cette moyenne et la formule exacte Σ_k W_k ρ(r_k) sin(q d_k)/(q d_k) donnaient les mêmes valeurs (0,999873 ; 0,885716 ; 0,639549 ; 0,250982 ; 0,046329 pour q = 0 ; 0,5 ; 1 ; 2 ; 4, avec 19 points radiaux), en 34 s contre 0,02 s.
+
+Depuis la PR #29 (2026-12-14), `form_factor_spherical` utilise la formule exacte. Comparaison avec l'ancienne version sur les densités Multiwfn de l'époque (19 points radiaux) : écart maximal 8e-4 pour C et 5e-3 pour H, pour q de 0 à 8 bohr⁻¹. L'écart vient de l'ancienne version : 974 directions ne suffisent plus quand q × d_k est grand (la grille va jusqu'à environ 100 bohr).
+
+Chaîne complète « fichier au format Multiwfn → `load_electronic_density` → `form_factor_spherical` », testée le 2026-12-14 sur des densités de Slater analytiques (19 points radiaux) : f(0) = Z à 1e-3 près, f(q) exact à 1e-3 près pour C, N, O jusqu'à q = 8 bohr⁻¹.
 
 ## Refontes du 2026-12-13
 

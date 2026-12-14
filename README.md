@@ -32,11 +32,11 @@ Development commands (with [just](https://github.com/casey/just)):
 ```
 main.py                   pipeline: runs every step and fills the shared state
 state.py                  shared state: every object computed by the pipeline (shapes, units)
-parameters/               physical constants and parameters to choose (grid)
+parameters/               physical constants and parameters to choose (grid, q values)
 extract_parameters/       read the files produced by Multiwfn
 becke_grid/               multicenter integration grid (Gauss-Chebyshev x Lebedev)
 hirshfeld_partitioning/   Hirshfeld weights and atomic densities
-diffusion_factors/        integration weights and atomic scattering factors (work in progress)
+diffusion_factors/        integration weights and atomic scattering factors
 residual_densities/       standalone scripts: structure factors and residual density maps
 multiwfn_data/            input data computed with Multiwfn (geometry, densities)
 experimental_data/        experimental and theoretical structure factors, crystal structure

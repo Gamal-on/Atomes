@@ -72,7 +72,7 @@ class ProjectState:
                            'form_factor': (N_q,) spherical scattering factor,
                            f(|q|) on q_grid.norms}
     molecular_density   : (N_points,) electron density of the molecule
-                          (not available yet: the promolecule density is used).
+                          (not loaded yet: the promolecule density is used).
     promolecule_density : (N_points,) sum of the isolated atomic densities.
     promolecule_n_electrons : integral of promolecule_density (should be the sum of Z).
     """

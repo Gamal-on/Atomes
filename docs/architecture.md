@@ -7,7 +7,7 @@ This page describes how the project is organized: the steps of the pipeline, wha
 - **One shared state.** Everything the pipeline computes is stored in a single `ProjectState` object, defined in [`state.py`](../state.py). Its docstrings list every field with its shape and unit: they are the reference, this page does not repeat them.
 - **Only `main.py` writes into the state.** The other modules never import `state.py`: they receive plain dictionaries and arrays, and return their results. `main.py` stores them.
 - **Atomic units everywhere**, as in Multiwfn: lengths in bohr, densities in e/bohr³.
-- **Every choice lives in `parameters/`**: physical constants (`parameters/constants.py`) and the parameters to choose (`parameters/grid.py`: `LEBEDEV_ORDER`, `N_RADIAL` and `R_M` per element, `BRAGG_SLATER_RADII_ANGSTROM`, `BECKE_N_ITER`). `main.py` reads them and passes them as arguments; the modules never pick a value themselves.
+- **Every choice lives in `parameters/`**: physical constants (`parameters/constants.py`) and the parameters to choose (`parameters/grid.py`: `LEBEDEV_ORDER`, `N_RADIAL` and `R_M` per element, `BRAGG_SLATER_RADII_ANGSTROM`, `BECKE_N_ITER`; `parameters/q_grid.py`: `Q_MAX`, `N_Q`). `main.py` reads them and passes them as arguments; the modules never pick a value themselves.
 - **Atoms are identified by their number** (`1, 2, …`), as in the Multiwfn files. Every per-atom quantity is stored in `atom_dict[atom_num]`.
 
 ## Pipeline
@@ -22,7 +22,7 @@ flowchart TD
     G -. "grid exported to Multiwfn,<br>densities computed on it" .-> MW
 ```
 
-`main.py` runs the steps in this order.
+`main.py` runs the steps in this order. With the current grid (467 520 points), it takes about 25 s and 1.2 GB of memory.
 
 | step | folder | function | reads | writes in `state` |
 |---|---|---|---|---|
@@ -32,13 +32,13 @@ flowchart TD
 | 2 | `becke_grid/` | `generate_grid` | `atom_dict` (`element`, `center`), `becke_grid/lebedev_*.txt` | `grid` (`points`, `cart_array`, `quadrature_weights`, `n_radial`, `r_m`, `lebedev_order`) |
 | 2 | `extract_parameters/` | `verify_density_grid` | Multiwfn density files, `grid.points` | raises `ValueError` on coordinate mismatch |
 | 3 | `hirshfeld_partitioning/` | `hirshfeld_weight` | `atom_dict` (`rho`), `promolecule_density` | `atom_dict[n]['hirshfeld_weight']` |
-| 3 | `hirshfeld_partitioning/` | `calcul_final_densities` | `atom_dict` (`hirshfeld_weight`), `promolecule_density` (until the molecular density is available) | `atom_dict[n]['rho_weighted']` |
+| 3 | `hirshfeld_partitioning/` | `calcul_final_densities` | `atom_dict` (`hirshfeld_weight`), `promolecule_density` (the molecular density is not loaded yet) | `atom_dict[n]['rho_weighted']` |
 | 4 | `diffusion_factors/` | `total_weights` | `grid` (`cart_array`, `quadrature_weights`), `centers`, Bragg-Slater radii | `grid.weights`, `grid.becke_n_iter`, `atom_dict[n]['n_electrons']`, `promolecule_n_electrons` |
 | 4 | `diffusion_factors/` | `form_factor_spherical` | `atom_dict` (`rho_weighted`, `center`), `grid`, `parameters/q_grid.py` | `q_grid`, `atom_dict[n]['form_factor']` |
 
 Step 4 also integrates each isolated density and the promolecule density: `python main.py` prints these numbers of electrons, which should equal `Z` and the sum of `Z`. It then computes the spherical scattering factor f(|q|) of each Hirshfeld atom on the `|q|` values of `q_grid` (`Q_MAX`, `N_Q` in `parameters/q_grid.py`). Step 5 (Debye-Waller factors, structure factors) is not written yet.
 
-Fields of `ProjectState` not yet filled by the pipeline: `molecular_density`.
+Fields of `ProjectState` not yet filled by the pipeline: `molecular_density` (the file `multiwfn_data/urea_molecular_density.txt` exists and is checked by `verify_density_grid`, but `main.py` does not load it yet, so the Hirshfeld atoms are still built from the promolecule density) and `q_grid.vectors` (q vectors of the reflections (h, k, l), for step 5).
 
 ## The grid and the densities must match
 
@@ -78,7 +78,7 @@ The steps below reproduce the exact isolated-atom and promolecule densities used
 | `load_density_promolecule(filepath)` | promolecule density, on the grid | `(N_points,)` array |
 | `verify_density_grid(filepath, grid, tol=1e-5)` | Multiwfn density file, `grid` (`(N_points, 3)` in bohr) | `None` (raises `ValueError` if length or coordinates differ beyond `tol`) |
 
-Density files are text files: a header line (the atom, e.g. `C  1`, or the number of points), then one line per grid point: `x  y  z  value`. Only the last column is read. The atom a file belongs to is read from its header, so file names and order do not matter.
+Density files are text files: a header line (the atom, e.g. `C  1`, or the number of points), then one line per grid point: `x  y  z  value`. The `load_*` functions read only the last column; `verify_density_grid` checks the coordinates against the grid. The atom a file belongs to is read from its header, so file names and order do not matter.
 
 ### `becke_grid/`: the integration grid
 
@@ -117,7 +117,7 @@ where `rho_A` is the density of the isolated atom A. The weights sum to 1 at eve
 | `export_hirshfeld_weights(grid_coordinates, weights, filename, folder_name)` | grid, weights of one atom | text file `x y z w` |
 | `plot_weight(grid, atom_dict)` | grid, `atom_dict` | interactive 3D plot of the weights of one atom (asks for the atom number) |
 
-### `diffusion_factors/`: integration and scattering factors (work in progress)
+### `diffusion_factors/`: integration and scattering factors
 
 `poids.py`: `becke_weights(points, centers, radii, n_iter)` gives the Becke partition weights `(N_atoms, N_points)` (Becke 1988, eq. 11-22 and appendix). `radii` are the Bragg-Slater radii of the atoms (only their ratios matter), `n_iter` the number of iterations of the Becke polynomial.
 
@@ -149,7 +149,7 @@ Standalone scripts, not called by `main.py`. They compare experimental and theor
 | `multiwfn_data/Isolated_Densities/` | density of each isolated atom, on the grid (one file per atom) |
 | `multiwfn_data/urea_promolecule_density.txt` | promolecule density, on the grid |
 | `multiwfn_data/urea_molecular_density.txt` | molecular electron density $\rho_{\text{mol}}$, on the grid |
-| `multiwfn_data/Weights_Urea_Grid/` | Hirshfeld weights on the grid, exported (`x y z w`) |
+| `multiwfn_data/Weights_Urea_Grid/` | Hirshfeld weights exported (`x y z w`) on the **old** grid (148 048 points); outdated, not read by the pipeline |
 | `multiwfn_data/Weights_Urea_BI/` | Hirshfeld weights as cube files (`.cub`), for visualization |
 | `experimental_data/` | experimental structure factors (`.hkl`), theoretical structure factors and phases (`.out`), crystal structure (`urea_pack.cif`) |
 

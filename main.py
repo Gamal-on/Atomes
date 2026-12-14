@@ -76,8 +76,8 @@ for density_file in density_files:
 
 state.atom_dict = hirshfeld_weight(state.atom_dict, state.promolecule_density)
 
-# Hirshfeld atomic densities. The molecular density is not available yet:
-# the promolecule density is used instead (then rho_weighted = rho).
+# Hirshfeld atomic densities. The molecular density (urea_molecular_density.txt)
+# is not loaded yet: the promolecule density is used instead (then rho_weighted = rho).
 
 state.atom_dict = calcul_final_densities(state.atom_dict, state.promolecule_density)
 

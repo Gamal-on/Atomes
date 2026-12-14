@@ -21,6 +21,16 @@
 | Regénération des densités Multiwfn sur `N_RADIAL = 60` + ajout de `urea_molecular_density.txt` | aligne les données sur la grille (`5.00e-08` bohr) et fournit $\rho_{\text{mol}}$ pour Hirshfeld |
 | Vérification automatique des coordonnées `(x, y, z)` via `extract_parameters/verify_grid.py` appelée dans `main.py` après `generate_grid` | garde l'ordre actuel de `main.py` tout en empêchant tout décalage silencieux grille/densités |
 
+## Décisions prises le 2026-12-14 avec Garance (PR #29)
+
+| décision | raison |
+|---|---|
+| Partie 4 de `main.py` = facteurs de diffusion en entier (poids, intégrales, grille de q, f_j) ; partie 5 = Debye-Waller et facteurs de structure | découpage voulu par Garance |
+| Grille de q rangée dans le state (`QGrid`), f_j rangés dans `atom_dict[n]['form_factor']`, alignés sur `q_grid.norms` | même logique que la grille réelle et `rho` |
+| `Q_MAX = 10` bohr⁻¹, `N_Q = 201` (`parameters/q_grid.py`) | couvre les réflexions du .hkl (q max 9,59 bohr⁻¹) |
+| `form_factor_spherical` = moyenne exacte sinc | même résultat que la moyenne de Lebedev, en plus exact et 1000 fois plus rapide |
+| Intégration **multicentre** conservée : chaque ρ_j est connue sur les sous-grilles de tous les atomes, avec W = w_quad × w_Becke | méthode de Becke ; une intégration monocentre (sous-grille de j seule, poids de quadrature seuls) donne la même précision sur des densités de Slater, mais elle est moins sûre près des noyaux voisins |
+
 ## Paramètres encore à choisir
 
 Les groupes 1 et 2 sont à décider **avant** de regénérer les densités : elles sont calculées sur la grille.
@@ -63,8 +73,9 @@ Garance n'a pas encore tranché. Effet mesuré sur la précision : faible ; c'es
 
 | paramètre | aujourd'hui | question |
 |---|---|---|
-| Densité de l'atome j | atome isolé | w_j^H × ρ_mol (Hirshfeld) |
-| Vecteurs q | aucun dans le pipeline | réflexions (h, k, l) du .hkl, converties en q |
+| Densité de l'atome j | w_j^H × ρ_promolécule (= atome isolé) | passer à w_j^H × ρ_mol : le fichier existe, il reste à le charger |
+| Vecteurs q | normes seulement : `q_grid.norms`, 0 à 10 bohr⁻¹ | réflexions (h, k, l) du .hkl, converties en q, dans `q_grid.vectors` |
+| f_j sphérique ou vectoriel | sphérique (`form_factor_spherical`), réel | vectoriel (`form_factor`, complexe) pour garder l'asphéricité de Hirshfeld dans le facteur de structure ? |
 | Convention | e^{+i q·(r − R_j)}, 2π inclus, q en bohr⁻¹ | à confirmer et garder jusqu'au facteur de structure |
 | q maximal (sin θ/λ maximal) | $q_{\max} = 9.59\text{ bohr}^{-1}$ ($\sin\theta/\lambda = 1.442\text{ \AA}^{-1}$) dans `FS expérimentaux.hkl` (1 045 réflexions, médiane $7.32\text{ bohr}^{-1}$) | a fixé `N_RADIAL = 60` |
 
