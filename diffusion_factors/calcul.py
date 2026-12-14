@@ -37,12 +37,23 @@ def form_factor(rho_j, center_j, grid, w_tot, q_vectors, chunk=32):
     return f
 
 
-def form_factor_spherical(rho_j, center_j, grid, w_tot, q_norms, dirs, w_dirs):
-    """Moyenne sphérique : f(|q|) = Σ_k w_dirs[k] f(|q| u_k).
-    dirs : (K, 3) directions unitaires, w_dirs : (K,) de somme 1 (ex. Lebedev, w/(4π))."""
-    out = np.empty(len(q_norms), dtype=complex)
-    for a, qn in enumerate(q_norms):
-        out[a] = w_dirs @ form_factor(rho_j, center_j, grid, w_tot, qn * dirs)
-    return out
+def form_factor_spherical(
+    rho_j: np.ndarray,
+    center_j: np.ndarray,
+    points: np.ndarray,
+    weights: np.ndarray,
+    q_norms: np.ndarray,
+    chunk: int = 16,
+) -> np.ndarray:
+    """f_j(|q|) moyenné sur les directions de q.
 
-
+    f(q) = sum_k W_k rho_j(r_k) sin(q d_k)/(q d_k), avec d_k = |r_k - R_j| en bohr.
+    q_norms en bohr^-1 ; retourne un array réel (N_q,).
+    """
+    distances = np.linalg.norm(points - center_j, axis=1)
+    weighted_rho = weights * rho_j
+    f = np.empty(len(q_norms))
+    for start in range(0, len(q_norms), chunk):
+        q = q_norms[start:start + chunk]
+        f[start:start + chunk] = np.sinc(np.outer(q, distances) / np.pi) @ weighted_rho
+    return f
