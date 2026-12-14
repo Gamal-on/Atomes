@@ -1,9 +1,6 @@
 import numpy as np
 
 def load_density_promolecule(filepath: str) -> np.ndarray:
-    with open(filepath, 'r') as f:
-        lines = f.readlines()
-
     promolecule_density = np.array([])
 
 

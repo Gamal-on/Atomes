@@ -7,6 +7,7 @@ Toutes ces vérifications ont été faites le 2026-12-13, sur l'urée avec les p
 | commande (depuis la racine) | vérifie |
 |---|---|
 | `python diffusion_factors/test_poids.py` | Tchebychev, poids radiaux, Lebedev, partition de Becke (somme 1, valeur 1 sur son noyau), intégrales de gaussiennes : 7 tests |
+| `python diffusion_factors/test_calcul.py` | `form_factor` sur cas analytiques et vraies densités Multiwfn de l'urée jusqu'à $q = 9.6\text{ bohr}^{-1}$ : 7 tests |
 | `python -m docs.agents.scripts.check_integration` | charge d'une promolécule analytique et f(q) de l'hydrogène 1s, pour 19, 25, 40 et 80 points radiaux |
 | `python -m docs.agents.scripts.check_multiwfn_grid` | les fichiers de `multiwfn_data/` ont-ils été calculés sur la grille actuelle ? |
 
@@ -75,3 +76,19 @@ Chaque refonte a été comparée à une sauvegarde des résultats d'avant :
 | quadratures dans `becke_grid`, `total_weights` | 5e-10 en absolu sur des poids allant jusqu'à 2e4 (arrondi de `np.radians`) ; somme identique à 1e-16 |
 | `parameters/`, nouvelle valeur du bohr | grille 3e-9 bohr, poids 1e-10 en relatif |
 | table de rayons unique, retrait de pyscf, `n_iter` | 7e-12 |
+
+## Validations du 2026-12-14 (`N_RADIAL = 60`, vraies densités Multiwfn)
+
+- **`check_multiwfn_grid`** : 9/9 fichiers **OK** (`5.00e-08` bohr) + `urea_molecular_density.txt` (`5.00e-08` bohr).
+- **`test_poids.py`** : 7/7 OK (`∫ ρ = 31.999991 / 32`, écart relatif `2.8e-7`).
+- **Intégrales Multiwfn réelles (`total_weights`)** :
+  - `∫ ρ_promolécule = 32.0000016` e⁻ (atomes isolés : C1 `6.000000`, O2 `7.999998`, N3/N6 `7.000001`, H4/H8 `0.999998`, H5/H7 `1.000003`) ;
+  - `∫ ρ_moléculaire = 32.0000028` e⁻ ;
+  - Charges de Hirshfeld : C1 `+0.1857`, O2 `-0.3413`, N3/N6 `-0.1654`, H4/H8 `+0.1254`, H5/H7 `+0.1178` (somme `0.0000`, symétrie $C_{2v}$ respectée à `1e-6`).
+- **`diffusion_factors/test_calcul.py`** (7/7 OK sur $q \in [0, 9.6]\text{ bohr}^{-1}$) :
+  - Analytique : C1/O2/N3/gaussienne `2.6e-7` à `3.2e-6` e⁻, H4 1s `8.6e-4` e⁻.
+  - Friedel : `0.00` ; décalage de phase & module : `3.6e-14`.
+  - Atomes isolés : `|f(0) - Z| <= 2.6e-6`, `|Im f| <= 1.2e-3`, isotropie C/N/H `<= 1.7e-3` (O2 présente une anisotropie `x` vs `y/z` de `2.9e-2` e⁻ due au ROHF de `examples/atomwfn/O .wfn`).
+  - Waasmaier-Kirfel (1995) : écart max H `3.6e-3`, O `1.1e-2`, N `3.3e-2`, C `6.0e-2` e⁻ (écart attendu de la base 6-31G\*).
+  - Hirshfeld : `|Im f(q_x)| <= 7.2e-17` (plan $x = 0$), asphéricité C1 `0.2465` e⁻, `|Im f_O2(q_z)| = 0.1354` e⁻, symétrie $C_{2v}$ `<= 2.2e-16`.
+  - Reconstruction moléculaire `|Σ f_j^H exp(i q·R_j) - F_mol|` = `3.31e-10` (limite d'arrondi 10 chiffres Multiwfn).

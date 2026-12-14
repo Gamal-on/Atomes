@@ -13,6 +13,14 @@
 | Points de grille, poids de quadrature et formules (Tchebychev, transformation radiale, Lebedev) écrits à un seul endroit (`becke_grid`) | `total_weights` les recalculait et pouvait diverger en silence |
 | `diffusion_factors/calcul.py` ne contient que des fonctions | séparation bibliothèque / script |
 
+## Décisions prises le 2026-12-14 (branche `test_intégration`)
+
+| décision | raison |
+|---|---|
+| `N_RADIAL = 60` pour H, C, N, O (`467 520` points avec Lebedev 53) | $q_{\max} = 9.59\text{ bohr}^{-1}$ dans `FS expérimentaux.hkl` ($\sin\theta/\lambda = 1.44\text{ \AA}^{-1}$) ; assure $\le 10^{-5}$ e⁻ sur C/N/O et $< 10^{-3}$ e⁻ sur H |
+| Regénération des densités Multiwfn sur `N_RADIAL = 60` + ajout de `urea_molecular_density.txt` | aligne les données sur la grille (`5.00e-08` bohr) et fournit $\rho_{\text{mol}}$ pour Hirshfeld |
+| Vérification automatique des coordonnées `(x, y, z)` via `extract_parameters/verify_grid.py` appelée dans `main.py` après `generate_grid` | garde l'ordre actuel de `main.py` tout en empêchant tout décalage silencieux grille/densités |
+
 ## Paramètres encore à choisir
 
 Les groupes 1 et 2 sont à décider **avant** de regénérer les densités : elles sont calculées sur la grille.
@@ -23,14 +31,14 @@ Les groupes 1 et 2 sont à décider **avant** de regénérer les densités : ell
 |---|---|---|
 | Géométrie de l'urée | `urea.txt` (molécule plane, 8 atomes) | géométrie optimisée ou géométrie du cristal ? |
 | Méthode et base du calcul | celles du fichier .wfn d'origine, non documentées dans le dépôt | lesquelles ? les mêmes pour la molécule et les atomes isolés ? |
-| Densité moléculaire ρ_mol | absente | molécule seule ou dans le cristal ? indispensable pour Hirshfeld |
-| Atomes isolés (promolécule) | neutres, sphériques | état de référence, même méthode que la molécule ? |
+| Densité moléculaire ρ_mol | `multiwfn_data/urea_molecular_density.txt` (molécule isolée `urea.txt`, RHF) | suffisante ou faut-il une densité dans le cristal (CRYSTAL14 / environnement cristallin) ? |
+| Atomes isolés (promolécule) | `examples/atomwfn` (`ROHF,UB3LYP_6-31Gx_6d`) ; O légèrement anisotrope (`0.029` e⁻) | garder `atomwfn` ou passer à des profils strictement sphériques (`examples/atmrad`) ? |
 
 ### 2. Grille d'intégration (`parameters/grid.py`)
 
 | paramètre | aujourd'hui | Becke 1988 | remarque |
 |---|---|---|---|
-| `N_RADIAL` par élément | 19 pour tous | H 20 ; C, N, O 25 ; +10 pour l'atome central | pour f_j aux grands q il en faut 40 à 80 (validation.md) |
+| `N_RADIAL` par élément | **60** pour tous | H 20 ; C, N, O 25 ; +10 pour l'atome central | calibré pour $q_{\max} = 9.59\text{ bohr}^{-1}$ (validation.md) |
 | `R_M` par élément | ½ × rayon pour tous | ½ × rayon **sauf H** (rayon entier) | voir ci-dessous |
 | `LEBEDEV_ORDER` | 53 (974 directions) pour tous | 50 à 194 directions, environ 2 fois plus pour l'atome central | un ordre par élément n'est pas encore possible |
 | Coupure à grande distance | aucune (points jusqu'à environ 107 bohr) | aucune | l'ancienne grille coupait à 50 bohr |
@@ -58,7 +66,7 @@ Garance n'a pas encore tranché. Effet mesuré sur la précision : faible ; c'es
 | Densité de l'atome j | atome isolé | w_j^H × ρ_mol (Hirshfeld) |
 | Vecteurs q | aucun dans le pipeline | réflexions (h, k, l) du .hkl, converties en q |
 | Convention | e^{+i q·(r − R_j)}, 2π inclus, q en bohr⁻¹ | à confirmer et garder jusqu'au facteur de structure |
-| q maximal (sin θ/λ maximal) | — | il fixe le nombre de points radiaux nécessaire |
+| q maximal (sin θ/λ maximal) | $q_{\max} = 9.59\text{ bohr}^{-1}$ ($\sin\theta/\lambda = 1.442\text{ \AA}^{-1}$) dans `FS expérimentaux.hkl` (1 045 réflexions, médiane $7.32\text{ bohr}^{-1}$) | a fixé `N_RADIAL = 60` |
 
 ### 5. Cristal et facteur de structure
 

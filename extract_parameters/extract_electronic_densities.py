@@ -1,11 +1,12 @@
+from pathlib import Path
+
 import numpy as np
 
-def load_electronic_density(filepath: str, atom_dict: dict) -> None:
-    with open(filepath, 'r') as f:
-        lines = f.readlines()
 
-    # En-tête
-    header = lines[0].split()
+def load_electronic_density(filepath: str | Path, atom_dict: dict) -> dict:
+    with open(filepath, 'r') as f:
+        header = f.readline().split()
+
     name, number = header[0], int(header[1])
 
     # Vérification de cohérence

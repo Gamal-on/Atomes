@@ -15,7 +15,8 @@ from parameters.grid import (
 )
 from diffusion_factors.calcul import form_factor_spherical, total_weights
 from parameters.q_grid import N_Q, Q_MAX
-from extract_parameters.extract_eletronic_densities import load_electronic_density
+from extract_parameters.extract_electronic_densities import load_electronic_density
+from extract_parameters.verify_grid import verify_density_grid
 from hirshfeld_partitioning.calcul_weights import hirshfeld_weight
 from hirshfeld_partitioning.plot_weights import plot_weight
 from hirshfeld_partitioning.calcul_densities import calcul_final_densities
@@ -56,6 +57,14 @@ state.grid = Grid(
     r_m=R_M,
     lebedev_order=LEBEDEV_ORDER,
 )
+
+density_files = [
+    *sorted(Path("multiwfn_data/Isolated_Densities").glob("*.txt")),
+    Path("multiwfn_data/urea_promolecule_density.txt"),
+    Path("multiwfn_data/urea_molecular_density.txt"),
+]
+for density_file in density_files:
+    verify_density_grid(density_file, state.grid.points)
 
 # Plotting the grid : run `python -m becke_grid.becke_grid` (test on H2O)
 

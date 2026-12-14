@@ -1,6 +1,13 @@
-# État du projet au 2026-12-13
+# État du projet au 2026-12-14
 
-Branche `integration_garance`, commit `cfd72ba` (« yip : integration ok »), issu de `dev1` au commit `686d8d4`.
+Branche `test_intégration` (à jour sur `origin/dev1` au commit `25c0c94`, PR #29 `main_state` mergée).
+
+## Ce qui a été fait le 2026-12-14
+
+1. **`extract_parameters/`** : renommage `extract_eletronic_densities.py` → `extract_electronic_densities.py` (import mis à jour dans `main.py`), correction de la signature (`filepath: str | Path, atom_dict: dict) -> dict`) et lecture de l'en-tête par `readline()` ; suppression du `readlines()` inutile dans `extract_promolecule_density.py` ; ajout de `extract_parameters/verify_grid.py` (`verify_density_grid`, via `pandas.read_csv`), appelé dans `main.py` après `generate_grid` pour contrôler les 10 fichiers Multiwfn.
+2. **Grille `N_RADIAL = 60`** : passage de `19` à `60` pour H, C, N, O dans `parameters/grid.py` (`467 520` points au total), dimensionné sur le $q_{\max} = 9.59\text{ bohr}^{-1}$ réel de `experimental_data/FS expérimentaux.hkl`.
+3. **Regénération des densités Multiwfn** : export de la nouvelle grille dans `becke_grid/urea_grid_multiwfn.txt`, puis recalcul avec Multiwfn (`examples/atomwfn` + `urea.txt`) des 8 fichiers de `multiwfn_data/Isolated_Densities/`, de `urea_promolecule_density.txt` et ajout de la densité moléculaire `urea_molecular_density.txt`. Protocole exact documenté dans `docs/architecture.md`. `check_multiwfn_grid` passe à `5.00e-08` bohr sur tous les fichiers ; intégrales de charge = `32.000002` e⁻ (promolécule) et `32.000003` e⁻ (molécule).
+4. **Tests des facteurs de diffusion** : ajout de `diffusion_factors/test_calcul.py` (7/7 tests réussis sur $q \in [0, 9.6]\text{ bohr}^{-1}$ : transformées analytiques, Friedel, décalage de phase, isotropie/réalité isolée, comparaison Waasmaier-Kirfel, asphéricité Hirshfeld + symétrie $C_{2v}$, et reconstruction moléculaire à `3.31e-10`).
 
 ## Ce qui a été fait le 2026-12-13
 
@@ -16,26 +23,26 @@ Toutes ces refontes ont été vérifiées : résultats identiques avant et aprè
 
 ## Ce qui fonctionne
 
-- `python main.py` : lecture, grille, poids de Hirshfeld.
-- `diffusion_factors/test_poids.py` : 7/7 ; `pytest tests` : 2/2.
-- Les poids de Becke suivent exactement le papier (voir paper-vs-code.md et validation.md).
-- `total_weights` + `form_factor` convergent vers les valeurs exactes sur des densités analytiques (validation.md).
+- `python main.py` : lecture, grille (`N_RADIAL = 60`, `467 520` points), vérification des coordonnées des 10 fichiers Multiwfn (`verify_density_grid`), poids de Hirshfeld, `calcul_final_densities`, `total_weights`, `form_factor_spherical` (`np.sinc`) sur `parameters/q_grid.py` (`Q_MAX = 10.0`, `N_Q = 201`) et affichage de `n_electrons` et `f(0)`.
+- `diffusion_factors/test_poids.py` : 7/7 (`∫ ρ = 31.999991 / 32`, écart `2.8e-7`).
+- `diffusion_factors/test_calcul.py` : 7/7 sur les densités analytiques et les vraies densités Multiwfn de l'urée jusqu'à $q = 9.6\text{ bohr}^{-1}$.
+- `python -m docs.agents.scripts.check_multiwfn_grid` : 9/9 OK (`5.00e-08` bohr) + `urea_molecular_density.txt` OK.
+- `tests/test_partitioning.py` : 2/2.
 
-## Ce qui ne va pas
+## Ce qui ne va pas / limites connues
 
-- **Densités Multiwfn calculées sur une ancienne grille** : tout f_j calculé avec elles est faux (f(0) = 12,1 pour C au lieu de 6). Garance a décidé de regénérer les fichiers Multiwfn **plus tard** : d'abord rendre le code juste. Voir known-issues.md n° 1.
-- **19 points radiaux sont insuffisants pour f_j aux grands q** (validation.md). À décider avant de regénérer les densités (decisions.md).
+- `main.py` passe encore `state.promolecule_density` à `calcul_final_densities` (`state.molecular_density` n'est pas encore chargé depuis `urea_molecular_density.txt`).
+- Dans `examples/atomwfn/O .wfn` de Multiwfn, l'atome d'oxygène isolé présente une légère anisotropie ROHF (`x` vs `y/z`, `0.029` e⁻ en $f(q)$), déjà présente dans les anciens fichiers (voir known-issues.md).
+- `multiwfn_data/Weights_Urea_Grid/` contient d'anciens exports de poids de Hirshfeld (148 048 points, non lus par `main.py`).
 
 ## Ce qui reste à faire
 
 Dans l'ordre logique :
 
-1. **`form_factor` et `form_factor_spherical`** : leur appliquer les règles de style (types, pas de commentaires) ; écrire la convention dans la docstring ; remplacer le contenu de `form_factor_spherical` par la formule exacte f(|q|) = Σ_k W_k ρ_j(r_k) sin(q r_k)/(q r_k), avec r_k = |r_k − R_j|, identique au résultat actuel mais 1000 fois plus rapide (0,02 s au lieu de 34 s) et qui n'a plus besoin de `dirs` ni `w_dirs`. Proposé, pas encore accepté.
+1. **`form_factor`** : lui appliquer les règles de style (`form_factor_spherical` a déjà été réécrite en `np.sinc` et typée dans PR #29).
 2. **Déplacer `total_weights` dans `poids.py`** pour que `calcul.py` ne contienne que les intégrales (et n'importe plus `poids.py`). Proposé, pas de réponse.
-3. **Choisir les paramètres** de la grille (decisions.md), notamment r_m de H et le nombre de points radiaux, puis regénérer les densités Multiwfn (procédure dans `docs/architecture.md`) et vérifier avec `python -m docs.agents.scripts.check_multiwfn_grid`.
-4. **Densité moléculaire** : l'obtenir (Multiwfn) et la ranger dans `state.molecular_density` ; corriger et appeler `calcul_final_densities` pour avoir ρ_j^H = w_j^H × ρ_mol.
-5. **Brancher l'intégration dans `main.py`** : `total_weights` → `state.grid.weights`, puis f_j pour chaque atome.
-6. **Vecteurs q réels** : réflexions (h, k, l) du fichier .hkl, maille et conversion en bohr⁻¹ ; ranger maille et température dans `parameters/`.
-7. **Facteur de structure de la maille** (positions des atomes, Debye-Waller), comparaison à l'expérience, cartes résiduelles.
+3. **Brancher `urea_molecular_density.txt` dans `main.py`** : charger `state.molecular_density` et le passer à `calcul_final_densities` pour obtenir les vrais atomes de Hirshfeld `ρ_j^H = w_j^H × ρ_mol`.
+4. **Vecteurs q réels** : réflexions (h, k, l) de `FS expérimentaux.hkl` (1 045 réflexions, $q_{\max} = 9.59\text{ bohr}^{-1}$), maille 123 K (`5.578 / 4.686 Å`) convertie en bohr⁻¹, et rotation du repère moléculaire (`urea.txt`) vers les orientations cristallines des molécules A et B dans `P -4 2₁ m`.
+5. **Facteur de structure de la maille** (positions des atomes, Debye-Waller), comparaison à l'expérience, cartes résiduelles.
 
 Petits nettoyages possibles : supprimer les copies Lebedev de `diffusion_factors/` ; corriger les bugs mineurs de known-issues.md.

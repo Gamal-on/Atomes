@@ -2,7 +2,7 @@
 
 Ce dossier rassemble tout ce qu'un agent (Claude ou autre) doit savoir avant de travailler sur ATOMES. Il complète [`docs/architecture.md`](../architecture.md), qui décrit le pipeline pour les humains, et le [README](../../README.md).
 
-Notes rédigées le 2026-12-13, à partir de la séance de travail avec Garance sur la branche `integration_garance` (commit `cfd72ba`). Elles décrivent l'état du dépôt à cette date. Avant de vous fier à un nom de fichier, de fonction ou à une valeur cités ici, vérifiez qu'ils existent encore.
+Notes rédigées le 2026-12-13 (séance avec Garance sur `integration_garance`, commit `cfd72ba`) et mises à jour le 2026-12-14 (séance avec Damien sur `test_intégration`). Avant de vous fier à un nom de fichier, de fonction ou à une valeur cités ici, vérifiez qu'ils existent encore.
 
 ## Ordre de lecture
 
@@ -24,9 +24,9 @@ Notes rédigées le 2026-12-13, à partir de la séance de travail avec Garance 
 2. Unités atomiques partout (bohr, e/bohr³). Les constantes et tous les paramètres à choisir sont dans `parameters/`.
 3. Seul `main.py` assemble les modules et écrit dans l'état (`state.py`). Les modules ne s'importent pas entre eux et reçoivent tout en arguments.
 4. Code : pas de commentaires, docstrings courtes, fonctions typées.
-5. **Les densités Multiwfn de `multiwfn_data/` ne correspondent pas à la grille actuelle** : tout f_j calculé avec elles est faux (voir known-issues.md).
-6. Les fonctions de grille, de poids et de facteurs de diffusion sont justes : elles convergent vers les valeurs exactes sur des cas analytiques (voir validation.md).
-7. Avec 19 points radiaux, f_j est imprécis aux grands q (11 % d'erreur à q = 4 bohr⁻¹) : il en faut 40 à 80.
+5. Les densités Multiwfn de `multiwfn_data/` ont été regénérées le 2026-12-14 sur la grille actuelle (`N_RADIAL = 60`, `467 520` points, écart max `5.00e-08` bohr), incluant la densité moléculaire `urea_molecular_density.txt`. `main.py` vérifie l'alignement des coordonnées via `verify_density_grid`.
+6. Les fonctions de grille, de poids et de facteurs de diffusion sont validées à la fois sur des cas analytiques et sur les vraies densités Multiwfn de l'urée (`test_poids.py` 7/7 et `test_calcul.py` 7/7, voir validation.md).
+7. `N_RADIAL` est fixé à `60` dans `parameters/grid.py` pour couvrir avec précision la résolution réelle des données de l'urée jusqu'à $q_{\max} = 9.59\text{ bohr}^{-1}$ ($\sin\theta/\lambda = 1.44\text{ \AA}^{-1}$).
 8. Le code est écrit à plusieurs : demander avant de modifier le code d'un collègue, expliquer depuis le début ce que fait un morceau avant de proposer de le changer.
 9. Répondre en français.
 10. Pas de pyscf : il a été retiré du projet.

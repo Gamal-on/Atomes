@@ -12,7 +12,7 @@ LEBEDEV_ORDER = 53
 
 BECKE_N_ITER = 3
 
-N_RADIAL = {'H': 19, 'C': 19, 'N': 19, 'O': 19}
+N_RADIAL = {'H': 60, 'C': 60, 'N': 60, 'O': 60}
 
 R_M = {
     element: 0.5 * radius * ANGSTROM_TO_BOHR

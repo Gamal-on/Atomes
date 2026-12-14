@@ -55,8 +55,9 @@ Toujours depuis la racine du dépôt.
 |---|---|
 | `uv sync` | crée l'environnement |
 | `uv run python main.py` | pipeline complet |
-| `uv run pytest` | tests (`tests/` et `diffusion_factors/test_poids.py`) |
+| `uv run pytest` | tests (`tests/`, `diffusion_factors/test_poids.py`, `diffusion_factors/test_calcul.py`) |
 | `python diffusion_factors/test_poids.py` | les 7 vérifications de poids, avec les valeurs affichées |
+| `python diffusion_factors/test_calcul.py` | les 7 vérifications des facteurs de diffusion, avec les valeurs affichées |
 | `python diffusion_factors/graphe_poids.py [image.png]` | 6 graphes des poids d'intégration |
 | `python -m becke_grid.becke_grid` | graphe de la grille de H2O |
 | `python -m docs.agents.scripts.check_multiwfn_grid` | les densités Multiwfn correspondent-elles à la grille ? |

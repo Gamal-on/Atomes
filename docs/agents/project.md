@@ -41,6 +41,7 @@ multiwfn_data/ ──► 1. extract_parameters ──► 2. becke_grid ──►
 | 1 | `load_electronic_density(fichier, atom_dict)` pour chaque fichier de `multiwfn_data/Isolated_Densities/` | `atom_dict[n]['rho']` |
 | 1 | `load_density_promolecule("multiwfn_data/urea_promolecule_density.txt")` | `promolecule_density` |
 | 2 | `generate_grid(atom_dict, R_M, N_RADIAL, LEBEDEV_ORDER)` (valeurs de `parameters/grid.py`) | `grid` : `points`, `cart_array`, `quadrature_weights`, `n_radial`, `lebedev_order` |
+| 2 | `verify_density_grid(fichier, state.grid.points)` pour les 10 fichiers Multiwfn | lève `ValueError` en cas de décalage de grille |
 | 3 | `hirshfeld_weight(atom_dict, promolecule_density)` | `atom_dict[n]['hirshfeld_weight']` |
 
 Champs de `ProjectState` pas encore remplis : `molecular_density`, `grid.weights`.
@@ -52,7 +53,7 @@ Champs de `ProjectState` pas encore remplis : `molecular_density`, `grid.weights
 | fichier | contenu |
 |---|---|
 | `constants.py` | `BOHR_TO_ANGSTROM = 0.529177210903` (CODATA 2018), `ANGSTROM_TO_BOHR = 1 / BOHR_TO_ANGSTROM` |
-| `grid.py` | `BRAGG_SLATER_RADII_ANGSTROM = {'H': 0.35, 'C': 0.70, 'N': 0.65, 'O': 0.60}`, `LEBEDEV_ORDER = 53`, `BECKE_N_ITER = 3`, `N_RADIAL = {'H': 19, 'C': 19, 'N': 19, 'O': 19}`, `R_M = {élément: 0.5 × rayon × ANGSTROM_TO_BOHR}` |
+| `grid.py` | `BRAGG_SLATER_RADII_ANGSTROM = {'H': 0.35, 'C': 0.70, 'N': 0.65, 'O': 0.60}`, `LEBEDEV_ORDER = 53`, `BECKE_N_ITER = 3`, `N_RADIAL = {'H': 60, 'C': 60, 'N': 60, 'O': 60}`, `R_M = {élément: 0.5 × rayon × ANGSTROM_TO_BOHR}` |
 
 Valeurs de `R_M` (bohr) : H 0,3307 ; C 0,6614 ; N 0,6142 ; O 0,5669. Pas de `__init__.py` (aucun dossier du projet n'en a ; ce sont des paquets d'espace de noms).
 
@@ -63,6 +64,7 @@ Valeurs de `R_M` (bohr) : H 0,3307 ; C 0,6614 ; N 0,6142 ; O 0,5669. Pas de `__i
 | `extract_centers_atoms(file_path)` | `urea.txt` (lignes `C 1 (CENTRE 1) x y z CHARGE = 6.0`) | `centers` (N_atomes, 3) en bohr, `atom_dict = {num: {'element', 'Z', 'center'}}` |
 | `load_electronic_density(filepath, atom_dict)` | fichier de densité d'un atome isolé | `atom_dict` avec `'rho'` (N_points,) ajouté à l'atome lu dans l'en-tête |
 | `load_density_promolecule(filepath)` | fichier de densité de la promolécule | (N_points,) |
+| `verify_density_grid(filepath, grid, tol=1e-5)` | fichier Multiwfn et `grid` (`(N_points, 3)` en bohr) | `None` (lève `ValueError` si taille ou coordonnées `(x, y, z)` divergent au-delà de `tol`) |
 
 Format des fichiers de densité : une ligne d'en-tête (`C  1` pour un atome, ou le nombre de points pour la promolécule), puis une ligne `x y z valeur` par point. Seule la dernière colonne est lue. L'atome est identifié par l'en-tête, pas par le nom du fichier.
 
@@ -80,9 +82,9 @@ Ordre des points : atomes dans l'ordre de `atom_dict`, puis couche par couche (p
 
 Fichiers Lebedev : colonnes φ, θ **en degrés**, poids de somme 1. Ordres disponibles : 7, 15, 29, 53, 101 (26, 86, 302, 974, 3470 directions). Des copies inutilisées existent aussi dans `diffusion_factors/`.
 
-Pour l'urée avec les paramètres actuels : 19 × 974 = 18 506 points par atome, 148 048 au total.
+Pour l'urée avec les paramètres actuels : 60 × 974 = 58 440 points par atome, 467 520 au total.
 
-Autres fichiers : `urea_grid_multiwfn.txt` (ancienne grille exportée, voir known-issues.md), `basis_functions.py` (code mort), `fonction_ri(P).py` (script de Schrödinger 1D sans rapport), `verif_lebedev.py` et `tests` (vides).
+Autres fichiers : `urea_grid_multiwfn.txt` (grille actuelle exportée pour Multiwfn), `basis_functions.py` (code mort), `fonction_ri(P).py` (script de Schrödinger 1D sans rapport), `verif_lebedev.py` et `tests` (vides).
 
 ### `hirshfeld_partitioning/`
 
@@ -103,7 +105,7 @@ Autres fichiers : `urea_grid_multiwfn.txt` (ancienne grille exportée, voir know
 | `form_factor(rho_j, center_j, grid, w_tot, q_vectors, chunk=32)` | `calcul.py` | f_j(q) complexe pour des q (K, 3) en bohr⁻¹, 2π inclus, phase par rapport à R_j |
 | `form_factor_spherical(rho_j, center_j, grid, w_tot, q_norms, dirs, w_dirs)` | `calcul.py` | moyenne de f_j sur les orientations de q (lente, voir status.md) |
 
-Scripts du dossier : `test_poids.py` (7 vérifications, lançable avec pytest ou python) et `graphe_poids.py` (6 graphes). Ils gardent un ajout de la racine à `sys.path` (`atomes_dir`) pour pouvoir être lancés avec `python diffusion_factors/xxx.py`.
+Scripts du dossier : `test_poids.py` (7 vérifications de poids), `test_calcul.py` (7 vérifications sur `form_factor` avec les vraies densités Multiwfn et des cas analytiques, lançable avec pytest ou python) et `graphe_poids.py` (6 graphes). Ils gardent un ajout de la racine à `sys.path` pour pouvoir être lancés directement avec `python diffusion_factors/xxx.py`.
 
 `becke_weights` crée des tableaux (M, M, N) : 76 Mo chacun pour l'urée entière. Utiliser `chunk` pour de plus gros systèmes.
 
@@ -130,8 +132,9 @@ Fichier Python sans extension, en brouillon : F(G) = Σ_j f_j e^{−GᵀB_jG} e^
 | dossier | contenu |
 |---|---|
 | `multiwfn_data/urea.txt` | géométrie de l'urée (sortie Multiwfn) : C1 O2 N3 H4 H5 N6 H7 H8, molécule plane dans le plan x = 0, coordonnées en bohr |
-| `multiwfn_data/Isolated_Densities/` | densité de chaque atome isolé, un fichier par atome (calculée sur une **ancienne** grille) |
-| `multiwfn_data/urea_promolecule_density.txt` | densité de la promolécule (même ancienne grille) |
+| `multiwfn_data/Isolated_Densities/` | densité de chaque atome isolé sur la grille actuelle (`N_RADIAL = 60`, `467 520` points), un fichier par atome |
+| `multiwfn_data/urea_promolecule_density.txt` | densité de la promolécule (même grille `N_RADIAL = 60`) |
+| `multiwfn_data/urea_molecular_density.txt` | densité électronique moléculaire $\rho_{\text{mol}}$ calculée sur `urea.txt` (même grille `N_RADIAL = 60`) |
 | `multiwfn_data/Weights_Urea_Grid/`, `Weights_Urea_BI/` | poids de Hirshfeld exportés (texte et .cub) |
 | `experimental_data/` | facteurs de structure expérimentaux (.hkl), théoriques et phases (sortie CRYSTAL14), structure cristalline (.cif) |
 

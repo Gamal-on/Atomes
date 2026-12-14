@@ -23,10 +23,10 @@ Signe de l'ajustement : si R_i > R_j, alors χ > 1, u > 0, a < 0, ν < μ, la fr
 ## Écarts avec le papier
 
 1. **r_m de l'hydrogène** : le code applique ½ à tous les éléments (r_m(H) = 0,331 bohr). Becke n'applique pas le ½ pour H (0,661 bohr). Non tranché (decisions.md).
-2. **Nombre de points radiaux** : 19 pour tous. Becke : 20 pour H, 25 pour C, N, O, et 10 de plus pour l'atome central (C dans l'urée). `generate_grid` accepte désormais un nombre par élément ; il suffit de changer `N_RADIAL`.
+2. **Nombre de points radiaux** : 60 pour tous (passé de 19 à 60 le 2026-12-14 pour couvrir $q_{\max} = 9.59\text{ bohr}^{-1}$). Becke : 20 pour H, 25 pour C, N, O, et 10 de plus pour l'atome central (C dans l'urée). `generate_grid` accepte un nombre par élément via `N_RADIAL`.
 3. **Points angulaires** : Lebedev ordre 53 (974 directions) pour tous, bien plus que les 50 à 194 du papier. Pas de raffinement pour l'atome central (un ordre par élément n'est pas encore possible).
 4. **Quantité intégrée** : Becke a calibré ses règles pour des intégrales sans oscillation (charge, énergies). Les facteurs de diffusion oscillent avec q : avec 19 à 25 points radiaux, l'erreur sur f_j est grande aux grands q ; il en faut 40 à 80 (validation.md).
 
 ## Tests du papier que l'on peut reproduire
 
-Becke intègre des **promolécules** : on peut faire de même sur l'urée. ∫ ρ_promolécule doit donner 32 électrons (C 6 + O 8 + 2 × N 7 + 4 × H 1). Ce test ne vaudra avec les données Multiwfn que lorsqu'elles correspondront à la grille (known-issues.md n° 1). En attendant, `docs/agents/scripts/check_integration.py` le fait avec une densité analytique.
+Becke intègre des **promolécules** : on peut faire de même sur l'urée. ∫ ρ_promolécule doit donner 32 électrons (C 6 + O 8 + 2 × N 7 + 4 × H 1). Vérifié le 2026-12-14 sur les nouvelles densités Multiwfn (`N_RADIAL = 60`) : `32.0000016` électrons (et `32.0000028` pour la densité moléculaire, voir `validation.md`).
