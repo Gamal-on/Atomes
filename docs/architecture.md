@@ -7,7 +7,7 @@ This page describes how the project is organized: the steps of the pipeline, wha
 - **One shared state.** Everything the pipeline computes is stored in a single `ProjectState` object, defined in [`state.py`](../state.py). Its docstrings list every field with its shape and unit: they are the reference, this page does not repeat them.
 - **Only `main.py` writes into the state.** The other modules never import `state.py`: they receive plain dictionaries and arrays, and return their results. `main.py` stores them.
 - **Atomic units everywhere**, as in Multiwfn: lengths in bohr, densities in e/bohr³.
-- **Every choice lives in `parameters/`**: physical constants (`parameters/constants.py`) and the parameters to choose (`parameters/grid.py`: `LEBEDEV_ORDER`, `N_RADIAL` and `R_M` per element). `main.py` reads them and passes them as arguments; the modules never pick a value themselves.
+- **Every choice lives in `parameters/`**: physical constants (`parameters/constants.py`) and the parameters to choose (`parameters/grid.py`: `LEBEDEV_ORDER`, `N_RADIAL` and `R_M` per element, `BRAGG_SLATER_RADII_ANGSTROM`, `BECKE_N_ITER`). `main.py` reads them and passes them as arguments; the modules never pick a value themselves.
 - **Atoms are identified by their number** (`1, 2, …`), as in the Multiwfn files. Every per-atom quantity is stored in `atom_dict[atom_num]`.
 
 ## Pipeline
@@ -17,7 +17,8 @@ flowchart TD
     MW[("multiwfn_data/<br>Multiwfn output")] --> E["1. extract_parameters<br>read geometry and densities"]
     E --> G["2. becke_grid<br>generate the grid"]
     G --> H["3. hirshfeld_partitioning<br>Hirshfeld weights"]
-    H --> I["4. diffusion_factors<br>integration and scattering factors (WIP)"]
+    H --> I["4. diffusion_factors<br>integration and scattering factors"]
+    I --> S["5. Debye-Waller and structure factors<br>(to do)"]
     G -. "grid exported to Multiwfn,<br>densities computed on it" .-> MW
 ```
 
@@ -28,11 +29,15 @@ flowchart TD
 | 1 | `extract_parameters/` | `extract_centers_atoms` | `multiwfn_data/urea.txt` | `centers`, `atom_dict` (`element`, `Z`, `center`) |
 | 1 | `extract_parameters/` | `load_electronic_density` | `multiwfn_data/Isolated_Densities/*.txt`, `atom_dict` | `atom_dict[n]['rho']` |
 | 1 | `extract_parameters/` | `load_density_promolecule` | `multiwfn_data/urea_promolecule_density.txt` | `promolecule_density` |
-| 2 | `becke_grid/` | `generate_grid` | `atom_dict` (`Z`, `center`), `becke_grid/lebedev_*.txt` | `grid` (`points`, `cart_array`, `quadrature_weights`, `n_radial`, `lebedev_order`) |
+| 2 | `becke_grid/` | `generate_grid` | `atom_dict` (`Z`, `center`), `becke_grid/lebedev_*.txt` | `grid` (`points`, `cart_array`, `quadrature_weights`, `n_radial`, `r_m`, `lebedev_order`) |
 | 3 | `hirshfeld_partitioning/` | `hirshfeld_weight` | `atom_dict` (`rho`), `promolecule_density` | `atom_dict[n]['hirshfeld_weight']` |
-| 4 | `diffusion_factors/` | *in progress* | `grid`, `atom_dict` | `grid.weights` (integration weights), atomic scattering factors |
+| 3 | `hirshfeld_partitioning/` | `calcul_final_densities` | `atom_dict` (`hirshfeld_weight`), `promolecule_density` (until the molecular density is available) | `atom_dict[n]['rho_weighted']` |
+| 4 | `diffusion_factors/` | `total_weights` | `grid` (`cart_array`, `quadrature_weights`), `centers`, Bragg-Slater radii | `grid.weights`, `grid.becke_n_iter`, `atom_dict[n]['n_electrons']`, `promolecule_n_electrons` |
+| 4 | `diffusion_factors/` | `form_factor_spherical` | `atom_dict` (`rho_weighted`, `center`), `grid`, `parameters/q_grid.py` | `q_grid`, `atom_dict[n]['form_factor']` |
 
-Fields of `ProjectState` not yet filled by the pipeline: `molecular_density`, `grid.weights`.
+Step 4 also integrates each isolated density and the promolecule density: `python main.py` prints these numbers of electrons, which should equal `Z` and the sum of `Z`. It then computes the spherical scattering factor f(|q|) of each Hirshfeld atom on the `|q|` values of `q_grid` (`Q_MAX`, `N_Q` in `parameters/q_grid.py`). Step 5 (Debye-Waller factors, structure factors) is not written yet.
+
+Fields of `ProjectState` not yet filled by the pipeline: `molecular_density`.
 
 ## The grid and the densities must match
 
@@ -90,19 +95,21 @@ where `rho_A` is the density of the isolated atom A. The weights sum to 1 at eve
 | function | input | output |
 |---|---|---|
 | `hirshfeld_weight(atom_dict, density_promolecule)` | `atom_dict` (`rho`), promolecule density | `atom_dict`, with `'hirshfeld_weight'`: `(N_points,)` added to each atom |
-| `calcul_final_densities(atom_dict, electronic_density)` | `atom_dict` (`hirshfeld_weight`), molecular density | `atom_dict`, with `'rho_weighted'` added; not yet called by `main.py` |
+| `calcul_final_densities(atom_dict, electronic_density)` | `atom_dict` (`hirshfeld_weight`), molecular density | `atom_dict`, with `'rho_weighted'` added |
 | `export_hirshfeld_weights(grid_coordinates, weights, filename, folder_name)` | grid, weights of one atom | text file `x y z w` |
 | `plot_weight(grid, atom_dict)` | grid, `atom_dict` | interactive 3D plot of the weights of one atom (asks for the atom number) |
 
 ### `diffusion_factors/`: integration and scattering factors (work in progress)
 
-`poids.py`: `becke_weights(points, centers, radii)` gives the Becke partition weights `(N_atoms, N_points)` (Becke 1988, eq. 11-22 and appendix); `bragg_radii(Z)` gives the Bragg-Slater radii to pass as `radii`.
+`poids.py`: `becke_weights(points, centers, radii, n_iter)` gives the Becke partition weights `(N_atoms, N_points)` (Becke 1988, eq. 11-22 and appendix). `radii` are the Bragg-Slater radii of the atoms (only their ratios matter), `n_iter` the number of iterations of the Becke polynomial.
 
-`calcul.py`: `total_weights(cart_array, quadrature_weights, centers, radii)` multiplies the quadrature weights of `generate_grid` by the Becke weight of the atom each point belongs to. The result is meant for `state.grid.weights` (not yet called by `main.py`). Any integral over the molecule then becomes a sum over the grid points:
+`calcul.py`: `total_weights(cart_array, quadrature_weights, centers, radii, n_iter)` multiplies the quadrature weights of `generate_grid` by the Becke weight of the atom each point belongs to. `main.py` stores the result in `state.grid.weights`. Any integral over the molecule then becomes a sum over the grid points:
 
 ```python
 integral = np.sum(state.grid.weights * values)   # values: (N_points,) array
 ```
+
+`form_factor(rho_j, center_j, grid, w_tot, q_vectors)` gives the complex f_j(q) for q vectors `(K, 3)`; `form_factor_spherical(rho_j, center_j, points, weights, q_norms)` gives its average over the directions of q, f(|q|) = Σ_k W_k ρ_j(r_k) sin(q d_k)/(q d_k) with d_k = |r_k − R_j|.
 
 ### `residual_densities/`: structure factors and residual densities
 

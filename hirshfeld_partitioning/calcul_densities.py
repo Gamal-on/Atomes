@@ -1,11 +1,9 @@
 import numpy as np
 
-def calcul_final_densities(atom_dict : dict, electronic_density): 
-    """Arguments :
-     - nparrray : hirshfeld-weight of the atom
-     - nparray : electronic density of the molecule"""
+def calcul_final_densities(atom_dict: dict, electronic_density: np.ndarray) -> dict:
+    """Ajoute à chaque atome 'rho_weighted' = hirshfeld_weight x electronic_density."""
 
-    for atom in atom_dict.items():
+    for atom in atom_dict.values():
         weight = atom["hirshfeld_weight"]
         atom["rho_weighted"] = electronic_density * weight
 
