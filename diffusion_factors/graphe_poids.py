@@ -1,7 +1,7 @@
 """Graphes de tous les types de poids d'intégration, sur l'urée.
 
-Lancer :  python Calculs/graphe_poids.py              (ouvre la fenêtre)
-     ou :  python Calculs/graphe_poids.py poids.png    (enregistre l'image au lieu de l'afficher)
+Lancer :  python diffusion_factors/graphe_poids.py              (ouvre la fenêtre)
+     ou :  python diffusion_factors/graphe_poids.py poids.png    (enregistre l'image au lieu de l'afficher)
 
   1. Gauss-Tchebychev : poids w_i en fonction de x_i dans [-1, 1]
   2. Poids radiaux    : w(r) = w_i × dr/dx × r², pour chaque élément
@@ -21,31 +21,30 @@ atomes_dir = Path(__file__).resolve().parent.parent
 if str(atomes_dir) not in sys.path:
     sys.path.append(str(atomes_dir))
 
-from becke_grid.becke_grid import generate_grid, rm
-from Calculs.poids import becke_weights
-from Calculs.calcul import (
-    chebyshev_weights, radial_weights, lebedev_weights, total_weights,
-    n_rad, lebedev_order, lebedev_file,
+from becke_grid.becke_grid import generate_grid, gauss_chebyshev, radial_grid, lebedev
+from parameters.grid import (
+    BECKE_N_ITER, BRAGG_SLATER_RADII_ANGSTROM, LEBEDEV_ORDER, N_RADIAL, R_M,
 )
+from diffusion_factors.poids import becke_weights
+from diffusion_factors.calcul import total_weights
 from extract_parameters.extract_centers_atoms import extract_centers_atoms
 
 COULEURS = {'H': 'tab:gray', 'C': 'black', 'N': 'tab:blue', 'O': 'tab:red'}
-Z_ELEMENTS = {'H': 1, 'C': 6, 'N': 7, 'O': 8}
 
 _, atom_dict = extract_centers_atoms(atomes_dir / "multiwfn_data" / "urea.txt")
 nums = list(atom_dict)
 centers = np.array([a['center'] for a in atom_dict.values()], dtype=float)
-Z = [int(a['Z']) for a in atom_dict.values()]
+radii = np.array([BRAGG_SLATER_RADII_ANGSTROM[a['element']] for a in atom_dict.values()])
 noms = [f"{a['element']}{n}" for n, a in atom_dict.items()]
 
 fig = plt.figure(figsize=(17, 10))
-fig.suptitle(f"Poids d'intégration — urée, {n_rad} points radiaux, Lebedev {lebedev_order}")
+fig.suptitle(f"Poids d'intégration — urée, points radiaux {N_RADIAL}, Lebedev {LEBEDEV_ORDER}")
 
 
 # ---------------------------------------------------------------- 1. Gauss-Tchebychev
 ax = fig.add_subplot(2, 3, 1)
-for n, style in ((n_rad, 'o-'), (50, '.--')):
-    x, w = chebyshev_weights(n)
+for n, style in ((N_RADIAL['C'], 'o-'), (50, '.--')):
+    x, w = gauss_chebyshev(n)
     ax.plot(x, w, style, ms=4, label=f"n = {n}  (Σ w = {w.sum():.4f})")
 ax.set_title("1. Gauss-Tchebychev sur [-1, 1]")
 ax.set_xlabel("x_i")
@@ -55,9 +54,9 @@ ax.legend(fontsize=8, title="Σ w doit valoir ≈ 2", title_fontsize=8)
 
 # ---------------------------------------------------------------- 2. Poids radiaux
 ax = fig.add_subplot(2, 3, 2)
-for el, z in Z_ELEMENTS.items():
-    r, w = radial_weights(n_rad, rm[z])
-    ax.loglog(r, w, 'o-', ms=3, color=COULEURS[el], label=f"{el}  (r_m = {rm[z]:.2f} bohr)")
+for el in R_M:
+    r, w = radial_grid(N_RADIAL[el], R_M[el])
+    ax.loglog(r, w, 'o-', ms=3, color=COULEURS[el], label=f"{el}  (r_m = {R_M[el]:.2f} bohr)")
 ax.set_title("2. Poids radiaux (r² inclus)")
 ax.set_xlabel("r (bohr)")
 ax.set_ylabel("w_rad")
@@ -66,9 +65,7 @@ ax.legend(fontsize=8)
 
 # ---------------------------------------------------------------- 3. Lebedev
 ax = fig.add_subplot(2, 3, 3, projection='3d')
-_, pts = generate_grid({1: {'Z': 1.0, 'center': np.zeros(3)}}, 1, lebedev_order)
-u = pts / np.linalg.norm(pts, axis=1, keepdims=True)
-w_leb = lebedev_weights(lebedev_file)
+u, w_leb = lebedev(LEBEDEV_ORDER)
 sc = ax.scatter(u[:, 0], u[:, 1], u[:, 2], c=w_leb, cmap='viridis', s=8)
 fig.colorbar(sc, ax=ax, shrink=0.6, label="w × 4π")
 ax.set_title(f"3. Lebedev : {len(w_leb)} directions\nΣ w = {w_leb.sum():.6f} (4π = {4 * np.pi:.6f})")
@@ -82,7 +79,7 @@ for a, b, style in liaisons:
     A, B = nums.index(a), nums.index(b)
     t = np.linspace(-0.5, 1.5, 400)              # 0 = noyau a, 1 = noyau b
     ligne = centers[A] + t[:, None] * (centers[B] - centers[A])
-    w = becke_weights(ligne, centers, Z)
+    w = becke_weights(ligne, centers, radii, BECKE_N_ITER)
     for k in (A, B):
         ax.plot(t, w[k], style, color=COULEURS[atom_dict[nums[k]]['element']],
                 label=f"w_{noms[k]}  sur {noms[A]}–{noms[B]}")
@@ -103,7 +100,7 @@ e1, e2 = vt[0], vt[1]
 s = np.linspace(-6, 6, 300)
 S1, S2 = np.meshgrid(s, s)
 plan = c0 + S1.ravel()[:, None] * e1 + S2.ravel()[:, None] * e2
-w = becke_weights(plan, centers, Z)
+w = becke_weights(plan, centers, radii, BECKE_N_ITER)
 dominant = w.argmax(axis=0).reshape(S1.shape)
 ax.imshow(dominant, origin='lower', extent=(s[0], s[-1], s[0], s[-1]), cmap='tab10',
           vmin=-0.5, vmax=9.5, alpha=0.35)
@@ -120,8 +117,8 @@ ax.set_aspect('equal')
 
 # ---------------------------------------------------------------- 6. Poids totaux
 ax = fig.add_subplot(2, 3, 6)
-_, grid = generate_grid(atom_dict, n_rad, lebedev_order)
-W = total_weights(atom_dict, grid, n_rad, lebedev_file)
+cart_array, grid, quadrature_weights = generate_grid(atom_dict, R_M, N_RADIAL, LEBEDEV_ORDER)
+W = total_weights(cart_array, quadrature_weights, centers, radii, BECKE_N_ITER)
 n_pts = len(grid) // len(atom_dict)
 deja = set()
 for k, num in enumerate(nums):

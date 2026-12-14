@@ -1,0 +1,74 @@
+# Paramètres à choisir et décisions prises
+
+## Décisions déjà prises (2026-12-13)
+
+| décision | raison |
+|---|---|
+| Regénérer les densités Multiwfn **plus tard**, rendre le code juste d'abord | le décalage grille/densités est connu et documenté |
+| `generate_grid` est considérée comme juste, à part le nombre de points radiaux qui devrait dépendre de l'élément (désormais possible) | relecture le 2026-12-13 |
+| Tous les choix vont dans `parameters/`, les modules reçoivent tout en arguments | un dossier = une tâche, pas de dépendance cachée |
+| Une seule table de rayons (Bragg-Slater, H = 0,35 Å comme chez Becke) pour r_m et pour les poids de Becke | éviter deux sources qui divergent |
+| Retrait de pyscf | servait seulement à lire une table de rayons, et n'était installé nulle part |
+| Bohr = 0,529177210903 Å (CODATA 2018), Å → bohr défini comme l'inverse | trois valeurs incohérentes coexistaient |
+| Points de grille, poids de quadrature et formules (Tchebychev, transformation radiale, Lebedev) écrits à un seul endroit (`becke_grid`) | `total_weights` les recalculait et pouvait diverger en silence |
+| `diffusion_factors/calcul.py` ne contient que des fonctions | séparation bibliothèque / script |
+
+## Paramètres encore à choisir
+
+Les groupes 1 et 2 sont à décider **avant** de regénérer les densités : elles sont calculées sur la grille.
+
+### 1. Données d'entrée (Multiwfn)
+
+| paramètre | aujourd'hui | question |
+|---|---|---|
+| Géométrie de l'urée | `urea.txt` (molécule plane, 8 atomes) | géométrie optimisée ou géométrie du cristal ? |
+| Méthode et base du calcul | celles du fichier .wfn d'origine, non documentées dans le dépôt | lesquelles ? les mêmes pour la molécule et les atomes isolés ? |
+| Densité moléculaire ρ_mol | absente | molécule seule ou dans le cristal ? indispensable pour Hirshfeld |
+| Atomes isolés (promolécule) | neutres, sphériques | état de référence, même méthode que la molécule ? |
+
+### 2. Grille d'intégration (`parameters/grid.py`)
+
+| paramètre | aujourd'hui | Becke 1988 | remarque |
+|---|---|---|---|
+| `N_RADIAL` par élément | 19 pour tous | H 20 ; C, N, O 25 ; +10 pour l'atome central | pour f_j aux grands q il en faut 40 à 80 (validation.md) |
+| `R_M` par élément | ½ × rayon pour tous | ½ × rayon **sauf H** (rayon entier) | voir ci-dessous |
+| `LEBEDEV_ORDER` | 53 (974 directions) pour tous | 50 à 194 directions, environ 2 fois plus pour l'atome central | un ordre par élément n'est pas encore possible |
+| Coupure à grande distance | aucune (points jusqu'à environ 107 bohr) | aucune | l'ancienne grille coupait à 50 bohr |
+
+**r_m de l'hydrogène** : le code donne r_m(H) = 0,331 bohr, Becke 0,661 bohr. Pour suivre Becke, ajouter dans `parameters/grid.py` :
+
+```python
+R_M['H'] = BRAGG_SLATER_RADII_ANGSTROM['H'] * ANGSTROM_TO_BOHR
+```
+
+Garance n'a pas encore tranché. Effet mesuré sur la précision : faible ; c'est surtout une question de fidélité au papier.
+
+### 3. Partition de Becke
+
+| paramètre | aujourd'hui | Becke |
+|---|---|---|
+| Table de rayons | `BRAGG_SLATER_RADII_ANGSTROM` | la même |
+| Ajustement de taille (Annexe) | oui (on passe les rayons) | oui |
+| `BECKE_N_ITER` (k) | 3 | 3 |
+
+### 4. Facteurs de diffusion
+
+| paramètre | aujourd'hui | question |
+|---|---|---|
+| Densité de l'atome j | atome isolé | w_j^H × ρ_mol (Hirshfeld) |
+| Vecteurs q | aucun dans le pipeline | réflexions (h, k, l) du .hkl, converties en q |
+| Convention | e^{+i q·(r − R_j)}, 2π inclus, q en bohr⁻¹ | à confirmer et garder jusqu'au facteur de structure |
+| q maximal (sin θ/λ maximal) | — | il fixe le nombre de points radiaux nécessaire |
+
+### 5. Cristal et facteur de structure
+
+| paramètre | aujourd'hui | question |
+|---|---|---|
+| Maille | 5,578 / 4,686 Å (scripts) ou 5,661 / 4,712 Å (CIF) | laquelle, à quelle température ? |
+| Groupe d'espace, positions | P -4 2₁ m, 2 molécules par maille | positions fractionnaires (source ?) |
+| Agitation thermique | U_ij de Birkedal à 123 K, H approximés | table définitive, traitement de H |
+| Comparaison à l'expérience | — | facteur d'échelle, extinction, référence statique ou dynamique (CRYSTAL14) |
+
+### 6. Unités
+
+Unités atomiques en interne : à garder. Toute conversion passe par `parameters/constants.py`.
